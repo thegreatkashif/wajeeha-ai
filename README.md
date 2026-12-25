@@ -73,6 +73,20 @@ python cli.py speak "hello"                                 # voice (once config
 pytest                                                       # test suite
 ```
 
+## Offline tests
+
+To run the memory and coding tests without installing model, voice or
+home-automation dependencies, use a Python 3.12 virtual environment:
+
+```bash
+python -m pip install -r requirements-test.txt
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -p pytest_asyncio.plugin -o asyncio_default_fixture_loop_scope=function -q tests/test_memory.py tests/test_coding_agent.py
+```
+
+The test fixtures use temporary local files and a temporary SQLite database.
+No API keys, model downloads, or smart-home connections are required.
+The GitHub Actions workflow runs these same test files for main and pull requests.
+
 ## Full (two-node) deployment
 
 Laptop runs all inference; home server runs Home Assistant, Mosquitto

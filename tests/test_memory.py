@@ -51,3 +51,65 @@ def test_long_term_delete():
         assert ltm.delete("preference", "theme") is True
         assert ltm.get("preference", "theme") is None
         ltm.close()
+
+def test_short_term_message_limit_zero():
+    stm = ShortTermMemory()
+    stm.add_user("synthetic first turn")
+    stm.add_assistant("synthetic response")
+    assert stm.as_llm_messages(limit=0) == []
+    assert stm.as_llm_messages(limit=1) == [
+        {"role": "assistant", "content": "synthetic response"}
+    ]
+
+
+def test_short_term_message_negative_limit_rejected():
+    stm = ShortTermMemory()
+    stm.add_user("synthetic first turn")
+    try:
+        stm.as_llm_messages(limit=-1)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("negative message limit must be rejected")
+
+
+def test_memory_agent_preserves_literal_pipe_in_fact():
+    import asyncio
+
+    from agents.memory_agent import MemoryAgent
+
+    async def exercise(ltm):
+        agent = MemoryAgent(ltm)
+        assert await agent.run_tool(
+            "remember_fact", "project | sample | red | blue"
+        ) == "Remembered: project.sample = red | blue"
+        assert await agent.run_tool("recall_fact", "project | sample") == (
+            "project.sample = red | blue"
+        )
+
+    with tempfile.TemporaryDirectory() as tmp:
+        ltm = LongTermMemory(str(Path(tmp) / "test.sqlite3"))
+        try:
+            asyncio.run(exercise(ltm))
+        finally:
+            ltm.close()
+
+
+def test_memory_agent_rejects_missing_category_or_key():
+    import asyncio
+
+    from agents.memory_agent import MemoryAgent
+
+    async def exercise(ltm):
+        agent = MemoryAgent(ltm)
+        for instruction in (" | sample | red", "project | | red"):
+            response = await agent.run_tool("remember_fact", instruction)
+            assert response.startswith("remember_fact expects")
+        assert ltm.all() == []
+
+    with tempfile.TemporaryDirectory() as tmp:
+        ltm = LongTermMemory(str(Path(tmp) / "test.sqlite3"))
+        try:
+            asyncio.run(exercise(ltm))
+        finally:
+            ltm.close()

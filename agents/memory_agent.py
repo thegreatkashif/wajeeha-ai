@@ -14,14 +14,18 @@ def _parse_parts(instruction: str, n: int) -> list[str] | None:
     """
     text = instruction.strip()
     if "|" in text:
-        parts = [p.strip() for p in text.split("|")]
+        # The third field is free-form data, not another delimiter-separated key.
+        # Recall and forget still require exactly two fields.
+        parts = [
+            p.strip() for p in (text.split("|", 2) if n == 3 else text.split("|"))
+        ]
     elif "." in text and text.count(".") == n - 1:
         parts = [p.strip() for p in text.split(".")]
     elif n == 2 and len(text.split()) == 2:
         parts = text.split()
     else:
         return None
-    return parts if len(parts) == n else None
+    return parts if len(parts) == n and parts[0] and parts[1] else None
 
 
 class MemoryAgent(BaseAgent):
