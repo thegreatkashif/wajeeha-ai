@@ -51,3 +51,23 @@ def test_long_term_delete():
         assert ltm.delete("preference", "theme") is True
         assert ltm.get("preference", "theme") is None
         ltm.close()
+
+def test_short_term_message_limit_zero():
+    stm = ShortTermMemory()
+    stm.add_user("synthetic first turn")
+    stm.add_assistant("synthetic response")
+    assert stm.as_llm_messages(limit=0) == []
+    assert stm.as_llm_messages(limit=1) == [
+        {"role": "assistant", "content": "synthetic response"}
+    ]
+
+
+def test_short_term_message_negative_limit_rejected():
+    stm = ShortTermMemory()
+    stm.add_user("synthetic first turn")
+    try:
+        stm.as_llm_messages(limit=-1)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("negative message limit must be rejected")

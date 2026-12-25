@@ -29,8 +29,15 @@ class ShortTermMemory:
 
     def as_llm_messages(self, limit: int | None = None) -> list[dict]:
         """Format for a standard chat-completions-style messages array.
-        `limit`, if given, returns only the most recent `limit` turns."""
-        turns = list(self._turns)[-limit:] if limit else list(self._turns)
+        `limit`, if given, returns only the most recent `limit` turns.
+        Zero returns no turns; negative limits are invalid."""
+        if limit is not None and limit < 0:
+            raise ValueError("Message limit must be non-negative")
+        if limit == 0:
+            return []
+        turns = list(self._turns)
+        if limit is not None:
+            turns = turns[-limit:]
         return [{"role": t.role.value, "content": t.content} for t in turns]
 
     def clear(self) -> None:
