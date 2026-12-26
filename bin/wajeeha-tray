@@ -1,0 +1,52 @@
+#!/usr/bin/python3
+"""Optional KDE launcher. No microphone, remote server or automation until selected."""
+
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QApplication, QMenu, QStyle, QSystemTrayIcon
+
+root = Path(__file__).resolve().parents[1]
+app = QApplication(sys.argv)
+app.setQuitOnLastWindowClosed(False)
+tray = QSystemTrayIcon(
+    QIcon.fromTheme("audio-input-microphone", app.style().standardIcon(QStyle.SP_ComputerIcon))
+)
+tray.setToolTip("Wajeeha AI")
+menu = QMenu()
+terminal = shutil.which("konsole")
+if not terminal:
+    sys.exit("Install Konsole to use the tray launcher.")
+
+
+def launch(name):
+    subprocess.Popen([terminal, "-e", str(root / "bin" / name)], cwd=root)
+
+
+for label, name in [
+    ("Chat and computer control", "wajeeha-chat"),
+    ("Voice", "wajeeha"),
+    ("Hey Wajeeha", "wajeeha-wake"),
+    ("Urdu", "wajeeha-urdu"),
+    ("Dashboard", "wajeeha-dashboard"),
+]:
+    menu.addAction(label).triggered.connect(lambda checked=False, n=name: launch(n))
+menu.addSeparator()
+
+
+def stop():
+    subprocess.Popen([str(root / ".venv/bin/python"), "cli.py", "stop"], cwd=root)
+
+
+menu.addAction("Stop voice and chat sessions").triggered.connect(stop)
+menu.addAction("Quit launcher").triggered.connect(app.quit)
+tray.setContextMenu(menu)
+if "--check" in sys.argv:
+    print([a.text() for a in menu.actions() if not a.isSeparator()])
+    sys.exit(0)
+if not tray.isSystemTrayAvailable():
+    sys.exit("No system tray is available in this session.")
+tray.show()
+sys.exit(app.exec())

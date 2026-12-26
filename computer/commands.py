@@ -113,6 +113,8 @@ def parse_one(raw):
         r"browser (start|tabs|read|inspect|back|forward|reload|new|close tab|close|screenshot)"
     ):
         return Action(web, m[1].lower())
+    if m := match(r"browser (?:research|answer) (.+)"):
+        return Action(web, "research", m[1])
     if m := match(r"(?:browser )?fill (.+?) with (.+)"):
         return Action(web, "fill", f"{m[1]} = {m[2]}")
     if m := match(r"(?:browser )?(click|submit|find|fill|select|tab) (.+)"):
@@ -123,12 +125,13 @@ def parse_one(raw):
 
 
 def parse(raw):
-    if raw.startswith("/computer "):
+    explicit = raw.startswith("/computer ")
+    if explicit:
         raw = raw[10:]
     parts = re.split(r"\s+(?:and then|then|&&)\s+", raw, flags=re.I)
     first = parse_one(parts[0])
     if not first:
-        if raw.lower().startswith(("desktop ", "browser ", "/computer ")):
+        if explicit or raw.lower().startswith(("desktop ", "browser ")):
             raise ValueError("Unknown computer command. Type /computer for examples.")
         return []
     if len(parts) > 12:

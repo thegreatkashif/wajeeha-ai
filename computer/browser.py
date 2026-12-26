@@ -49,6 +49,7 @@ def canonical(raw):
 class Browser:
     def __init__(self, headless=False, hosts=()):
         self.headless = headless
+        self.initial_hosts = set(hosts)
         self.allowed = set(hosts)
         self.driver = self.browser = self.ctx = self.page = None
         self.write_origin = None
@@ -120,7 +121,13 @@ class Browser:
         host = urlsplit(canonical(url)).hostname
         self.allowed.update({host, host[4:] if host.startswith("www.") else "www." + host})
 
+    def check_page(self):
+        url = self.page.url
+        if url != "about:blank" and urlsplit(canonical(url)).hostname not in self.allowed:
+            raise PermissionError("Page left the requested sites. Open its address explicitly.")
+
     async def summary(self):
+        self.check_page()
         page = self.page
         title = await page.title() or "New tab"
         return f"{title[:130]} — {page.url.split('?')[0][:220]}"
@@ -149,6 +156,7 @@ class Browser:
     async def perform(self, action, arg, confirm):
         if action == "close":
             await self.close()
+            self.allowed = set(self.initial_hosts)
             return "Browser closed. Temporary site data cleared."
         if action == "open":
             arg = canonical(arg)
@@ -160,6 +168,8 @@ class Browser:
         await self.start()
         page = self.page
         try:
+            if action not in {"open", "search", "close tab", "new", "tab", "tabs"}:
+                self.check_page()
             if action in {"open", "search"}:
                 response = await page.goto(arg, wait_until="domcontentloaded", timeout=22000)
                 if response and response.status >= 400:
@@ -185,6 +195,10 @@ class Browser:
                 ](wait_until="domcontentloaded")
             elif action == "scroll":
                 await page.mouse.wheel(0, 660 if arg == "down" else -660)
+            elif action == "research":
+                from computer.research import research, local_answer
+
+                return await research(self, arg, local_answer)
             elif action == "read":
                 return (
                     await self.summary() + "\n" + (await page.locator("body").inner_text())[:5000]

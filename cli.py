@@ -368,7 +368,7 @@ def talk(
                     elif goal.casefold() in {"read the page", "browser read", "read this page"}:
                         summary = result[:500]
                     else:
-                        summary = "Done. The details are on screen."
+                        summary = "Check the details on screen."
                     try:
                         await asyncio.to_thread(read_aloud, summary)
                     except (OSError, RuntimeError, subprocess.SubprocessError):

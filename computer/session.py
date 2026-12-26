@@ -5,6 +5,7 @@ import threading
 from computer.browser import Browser
 from computer.commands import parse
 from computer.desktop import Desktop
+from computer.routines import Routines
 
 HELP = """Computer controls  ·  /pause disables them, /resume restores them
 open calculator  ·  list apps  ·  list windows  ·  focus KCalc  ·  minimize window
@@ -15,11 +16,15 @@ open wikipedia.org  ·  search the web for local weather  ·  browser inspect
 browser click About  ·  browser fill Search = trees  ·  browser select Language = English
 browser submit Search  ·  browser read  ·  browser find History  ·  browser screenshot
 browser tabs  ·  browser new  ·  browser tab 1  ·  browser close tab  ·  browser close
+browser research What does the documentation recommend?
+/save morning = open calculator then open wikipedia.org
+run routine morning  ·  /routines  ·  /forget routine morning
 Chain steps with “then”. Keyboard input goes to the focused window."""
 
 
 class Computer:
     def __init__(self, confirm, audit, options):
+        self.routines = Routines()
         self.confirm = confirm
         self.audit = audit
         self.options = options
@@ -67,12 +72,16 @@ class Computer:
             return HELP
         if goal in {"/pause", "pause computer control"}:
             self.enabled = False
+            self.browser.allowed = set(self.browser.initial_hosts)
             await self.close()
             return "Computer controls paused. Use /resume."
         if goal == "/resume":
             self.enabled = True
             return "Computer controls resumed."
         try:
+            message, goal = self.routines.handle(goal)
+            if message:
+                return message
             actions = parse(goal)
         except ValueError as exc:
             return str(exc)
@@ -101,7 +110,9 @@ class Computer:
                 pending = asyncio.run_coroutine_threadsafe(
                     worker.perform(action.name, action.value, confirm), self.loop
                 )
-                result = await asyncio.wait_for(asyncio.wrap_future(pending), 110)
+                result = await asyncio.wait_for(
+                    asyncio.wrap_future(pending), 300 if action.name == "research" else 110
+                )
                 self.log("returned", name)
                 answers.append(result)
                 if result.startswith(("Cancelled.", "Page returned HTTP")):

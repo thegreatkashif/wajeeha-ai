@@ -122,6 +122,12 @@ class Desktop:
             if action == "windows":
                 return "\n".join(m[1] for m in matches) or "No matching windows."
             found = [m for m in matches if arg.casefold() in m[1].casefold()]
+            for _ in range(15):
+                if found:
+                    break
+                await asyncio.sleep(0.2)
+                (matches,) = await self.kde("Match", "s", ["windows " + arg])
+                found = [m for m in matches if arg.casefold() in m[1].casefold()]
             if len(found) != 1:
                 raise ValueError("Use a unique window title. Say list windows.")
             await self.kde("Run", "ss", [found[0][0], ""])
