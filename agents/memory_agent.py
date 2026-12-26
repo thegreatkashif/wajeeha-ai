@@ -47,6 +47,7 @@ class MemoryAgent(BaseAgent):
             "Save a fact. Instruction: '<category> | <key> | <value>', "
             "e.g. 'device | wifi_adapter | TP-Link Archer T3U'.",
             self.remember_fact,
+            destructive=True,
         )
         self.add_tool(
             "recall_fact",
@@ -62,6 +63,7 @@ class MemoryAgent(BaseAgent):
             "forget_fact",
             "Delete a fact. Instruction: '<category> | <key>'.",
             self.forget_fact,
+            destructive=True,
         )
 
     async def remember_fact(self, instruction: str) -> str:

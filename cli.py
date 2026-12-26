@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sys
 
 import typer
 from rich.console import Console
 from rich.logging import RichHandler
 from rich.prompt import Confirm
+from rich.text import Text
 
 from agents.coding_agent import CodingAgent
 from agents.home_agent import HomeAgent
@@ -14,7 +16,7 @@ from brain.llm_router import LLMRouter
 from brain.orchestrator import Orchestrator
 from config.settings import ensure_runtime_dirs, get_config, get_secrets
 from memory.long_term import LongTermMemory
-from memory.semantic import SemanticMemory
+from memory.semantic import DisabledSemanticMemory, SemanticMemory
 from memory.short_term import ShortTermMemory
 from agents.memory_agent import MemoryAgent
 
@@ -33,7 +35,9 @@ def _setup_logging(level: str) -> None:
 async def _confirm(prompt: str) -> bool:
     # Runs the blocking Rich prompt in a thread so it doesn't stall the
     # event loop for other async work.
-    return await asyncio.to_thread(Confirm.ask, f"[yellow]{prompt}[/yellow]")
+    if not sys.stdin.isatty():
+        return False
+    return await asyncio.to_thread(Confirm.ask, Text(prompt, style="yellow"), default=False)
 
 
 async def _build_orchestrator() -> Orchestrator:
@@ -45,11 +49,11 @@ async def _build_orchestrator() -> Orchestrator:
     llm_router = LLMRouter(config, secrets)
     short_term = ShortTermMemory(max_turns=config.memory.short_term.max_turns)
     long_term = LongTermMemory(db_path=config.memory.long_term.db_path)
-    semantic = SemanticMemory(
+    semantic = (SemanticMemory(
         chroma_path=config.memory.semantic.chroma_path,
         collection_name=config.memory.semantic.collection_name,
         embedding_model=config.memory.semantic.embedding_model,
-    )
+    ) if config.memory.semantic.enabled else DisabledSemanticMemory())
 
     agents = []
     
@@ -76,6 +80,7 @@ async def _build_orchestrator() -> Orchestrator:
                     base_url=config.agents.home.home_assistant.base_url,
                     token=secrets.home_assistant_token,
                     default_room=config.agents.home.default_room,
+                    confirm_fn=_confirm,
                 )
             )
 
@@ -86,6 +91,7 @@ async def _build_orchestrator() -> Orchestrator:
         semantic=semantic,
         agents=agents,
         max_retries_per_step=config.planner.max_retries_per_step,
+        max_plan_steps=config.planner.max_plan_steps,
     )
 
 
@@ -104,7 +110,7 @@ def chat() -> None:
                 continue
             console.print("[cyan]thinking...[/cyan]")
             answer = await orchestrator.handle_goal(goal)
-            console.print(f"[bold magenta]wajeeha>[/bold magenta] {answer}\n")
+            console.print(Text("wajeeha> ", style="bold magenta"), Text(answer))
 
     asyncio.run(_run())
 
@@ -118,7 +124,7 @@ def run(goal: str) -> None:
     async def _run() -> None:
         orchestrator = await _build_orchestrator()
         answer = await orchestrator.handle_goal(goal)
-        console.print(answer)
+        console.print(Text(answer))
 
     asyncio.run(_run())
 
@@ -147,6 +153,18 @@ def speak(text: str, out: str = "output.wav") -> None:
     console.print("[cyan]synthesizing...[/cyan]")
     path = cloner.synthesize(text, out_filename=out)
     console.print(f"[bold green]saved:[/bold green] {path}")
+
+
+@app.command()
+def demo() -> None:
+    """Run a deterministic offline demo using synthetic data and no API keys."""
+    from brain.demo import run_demo
+
+    console.print("Wajeeha AI demo (scripted model; no real inference or network).")
+    for prompt, answer in asyncio.run(run_demo()):
+        console.print(Text(f"you> {prompt}"))
+        console.print(Text(f"wajeeha> {answer}"))
+    console.print("Demo complete. Temporary memory removed.")
 
 
 if __name__ == "__main__":

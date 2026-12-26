@@ -13,8 +13,8 @@ class ToolSpec:
     # planner writes plain-English instructions per step, not structured
     # args, to keep the planner prompt simple) and returns a result string.
     handler: Callable[[str], Awaitable[str]]
-    # Destructive tools require explicit confirmation before running,
-    # regardless of what the planner or config say.
+    # Side-effecting tools are not retried automatically. Individual handlers
+    # enforce confirmation where required.
     destructive: bool = False
 
 
@@ -46,7 +46,7 @@ class BaseAgent(ABC):
     def describe_tools(self) -> str:
         lines = [f"Agent: {self.name} — {self.description}"]
         for tool in self._tools.values():
-            flag = " [DESTRUCTIVE — requires confirmation]" if tool.destructive else ""
+            flag = " [SIDE EFFECT — do not assume success]" if tool.destructive else ""
             lines.append(f"  - {tool.name}: {tool.description}{flag}")
         return "\n".join(lines)
 

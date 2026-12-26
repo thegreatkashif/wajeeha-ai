@@ -55,13 +55,26 @@ async def test_path_traversal_is_blocked():
 
 
 @pytest.mark.asyncio
-async def test_safe_shell_command_runs_without_confirmation():
+async def test_previously_allowlisted_shell_command_requires_confirmation():
     with tempfile.TemporaryDirectory() as tmp:
         agent = CodingAgent(
             workspace_root=tmp,
             safe_shell_commands=["echo"],
             require_confirmation_for_writes=False,
-            confirm_fn=_always_deny,  # would fail the test if confirmation were requested
+            confirm_fn=_always_deny,
         )
         result = await agent.run_shell("echo hi")
-        assert "hi" in result
+        assert "cancelled" in result.lower()
+
+
+@pytest.mark.asyncio
+async def test_git_status_and_command_prefix_never_bypass_confirmation(tmp_path):
+    agent = CodingAgent(str(tmp_path), ["git status", "echo"], True, _always_deny)
+    assert "cancelled" in (await agent.run_tool("git_status", "")).lower()
+    assert "cancelled" in (await agent.run_shell("echo demo; echo second")).lower()
+
+
+@pytest.mark.asyncio
+async def test_approved_shell_command_still_runs(tmp_path):
+    agent = CodingAgent(str(tmp_path), [], True, _always_confirm)
+    assert "hi" in await agent.run_shell("echo hi")

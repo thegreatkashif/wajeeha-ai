@@ -61,3 +61,12 @@ class SemanticMemory:
 
     def count(self) -> int:
         return self._collection.count()
+
+class DisabledSemanticMemory:
+    """Explicit lightweight mode: structured facts still persist in SQLite."""
+
+    def search(self, query: str, n_results: int = 5) -> list[SemanticMemoryHit]:
+        return []
+
+    def add(self, text: str, metadata: dict | None = None) -> None:
+        return None

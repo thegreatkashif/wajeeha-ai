@@ -1,7 +1,7 @@
 # Wajeeha AI
 
 A personal, self-hosted AI assistant that plans, remembers, controls a
-smart home, writes/runs code in a sandboxed workspace, and — soon — talks
+smart home, writes/runs code in a workspace with file-path checks and shell confirmations, and — soon — talks
 back in a cloned voice.
 
 Runs across two machines you already own instead of a single server:
@@ -35,8 +35,7 @@ laptop).
   OpenAI/Gemini directly) + a step-by-step planner + orchestrator
 - **Memory** — short-term (in-process), long-term (SQLite), semantic
   (Chroma + sentence-transformers)
-- **Coding agent** — sandboxed workspace, confirmation required before any
-  write/destructive shell command
+- **Coding agent** — workspace file-path checks and approval for shell commands
 - **Home agent** — controls lights/switches/scenes and casts TTS
   announcements via Home Assistant (see the note in `agents/home_agent.py`
   on why Home Assistant, not a direct Google Home API)
@@ -73,6 +72,31 @@ python cli.py speak "hello"                                 # voice (once config
 pytest                                                       # test suite
 ```
 
+## Try the offline demo first
+
+No API key, model download, smart home connection or GPU is needed for this
+scripted demonstration of the actual planner, orchestrator and structured
+memory paths. It uses a temporary SQLite database and deletes it afterwards.
+It is not a real LLM session.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate  # Windows: .venv\Scripts\Activate.ps1
+python -m pip install -r requirements-core.txt
+python cli.py demo
+```
+
+The full `chat`/`run` modes require your selected model provider. For a
+lightweight local Ollama install, install `requirements-core.txt` and `ollama`,
+set `memory.semantic.enabled: false` in `config/config.yaml`, and install the
+model in your local Ollama runtime. Short-term and SQLite fact memory still
+work; fuzzy semantic recall is disabled. Use the full requirements file if
+you need the embedding, voice and other optional integrations. Shell commands now always require approval;
+`safe_shell_commands` remains in older config files for compatibility but
+no longer bypasses the prompt. Home Assistant mutations also require explicit
+confirmation, and non-interactive sessions decline these prompts. A workspace working directory is not an OS
+sandbox, so inspect commands before approving. Never run Wajeeha as root.
+
 ## Offline tests
 
 To run the memory and coding tests without installing model, voice or
@@ -80,12 +104,12 @@ home-automation dependencies, use a Python 3.12 virtual environment:
 
 ```bash
 python -m pip install -r requirements-test.txt
-PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -p pytest_asyncio.plugin -o asyncio_default_fixture_loop_scope=function -q tests/test_memory.py tests/test_coding_agent.py
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -p pytest_asyncio.plugin -o asyncio_default_fixture_loop_scope=function -q
 ```
 
 The test fixtures use temporary local files and a temporary SQLite database.
 No API keys, model downloads, or smart-home connections are required.
-The GitHub Actions workflow runs these same test files for main and pull requests.
+The GitHub Actions workflow runs the full offline suite and scripted CLI demo for main and pull requests.
 
 ## Full (two-node) deployment
 
