@@ -3,6 +3,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import sys
+import subprocess
+import signal
+from pathlib import Path
 
 import typer
 from rich.console import Console
@@ -13,8 +16,8 @@ from rich.text import Text
 from agents.coding_agent import CodingAgent
 from agents.home_agent import HomeAgent
 from brain.llm_router import LLMRouter
-from brain.orchestrator import Orchestrator
-from config.settings import ensure_runtime_dirs, get_config, get_secrets
+from brain.orchestrator import ConfirmFn, Orchestrator
+from config.settings import AppConfig, ensure_runtime_dirs, get_config, get_secrets
 from memory.long_term import LongTermMemory
 from memory.semantic import DisabledSemanticMemory, SemanticMemory
 from memory.short_term import ShortTermMemory
@@ -40,8 +43,10 @@ async def _confirm(prompt: str) -> bool:
     return await asyncio.to_thread(Confirm.ask, Text(prompt, style="yellow"), default=False)
 
 
-async def _build_orchestrator() -> Orchestrator:
-    config = get_config()
+async def _build_orchestrator(
+    config: AppConfig | None = None, confirm_plan: ConfirmFn | None = None,
+) -> Orchestrator:
+    config = config or get_config()
     secrets = get_secrets()
     ensure_runtime_dirs(config)
     _setup_logging(config.logging.level)
@@ -85,6 +90,7 @@ async def _build_orchestrator() -> Orchestrator:
             )
 
     return Orchestrator(
+        confirm_plan=confirm_plan,
         llm_router=llm_router,
         short_term=short_term,
         long_term=long_term,
@@ -93,6 +99,119 @@ async def _build_orchestrator() -> Orchestrator:
         max_retries_per_step=config.planner.max_retries_per_step,
         max_plan_steps=config.planner.max_plan_steps,
     )
+
+
+@app.command()
+def talk(
+    model: str = typer.Option(None, help="Override the configured Ollama model."),
+    speech_model: Path = Path("data/vosk-model-small-en-us-0.15"),
+    seconds: int = typer.Option(6, min=1, max=30),
+    mute: bool = False,
+    chat_only: bool = typer.Option(False, "--chat", help="Start in silent text chat."),
+    pause_ms: int = typer.Option(380, min=200, max=2000, help="Silence before ending a turn."),
+    wake: bool = typer.Option(False, "--wake", help="Listen locally for Hey Wajeeha until Ctrl+C."),
+) -> None:
+    """Press Enter to record or type a message. Uses Ollama and SQLite."""
+    from voice.session import Listener, speak as read_aloud
+    from voice.reply import Reply
+
+    async def session():
+        config = get_config().model_copy(deep=True)
+        config.memory.semantic.enabled = False
+        config.logging.level = "WARNING"
+        config.llm.default_provider = "ollama"
+        if model:
+            config.llm.providers["ollama"].model = model
+        brain = await _build_orchestrator(config, confirm_plan=_confirm)
+        listener = detector = None
+        warmed = False
+        mode = "wake" if wake else "chat" if chat_only else "talk"
+        if mode == "talk":
+            console.print("Enter to record, type a message, /chat for silent chat, /voice for wake mode.")
+        elif mode == "chat":
+            console.print("Silent chat. Microphone off. Type /voice to resume voice or /quit to exit.")
+        while True:
+            goal = ""
+            if mode != "wake":
+                try:
+                    goal = console.input("you> ").strip()
+                except EOFError:
+                    return
+                if goal in {"/quit", "/exit"}:
+                    return
+                if goal in {"/chat", "/voice", "/talk"}:
+                    mode = {"/chat": "chat", "/voice": "wake", "/talk": "talk"}[goal]
+                    if mode == "chat":
+                        console.print("Silent chat. Microphone off. Type /voice to resume voice.")
+                    elif mode == "talk":
+                        console.print("Push-to-talk. Press Enter to record.")
+                    continue
+                if mode == "chat" and not goal:
+                    continue
+            if not goal:
+                try:
+                    if listener is None:
+                        listener = Listener(speech_model)
+                        listener.pause_ms = pause_ms
+                    if mode == "wake":
+                        from voice.wake import WakeWord
+                        if detector is None:
+                            detector = WakeWord()
+                        if not mute and not warmed:
+                            from voice.neural import warm_up
+                            asyncio.get_running_loop().run_in_executor(None, warm_up)
+                            warmed = True
+                        console.print("Listening for ‘Hey Wajeeha’. Enter for silent chat. Ctrl+C to stop.")
+                        goal = detector.listen(seconds, lambda: console.print("Listening…"), listener)
+                    else:
+                        console.print(f"Listening for up to {seconds} seconds…")
+                        goal = listener.listen(seconds)
+                except Exception as exc:
+                    if mode == "wake":
+                        mode = "chat"
+                        console.print(Text(f"Wake mode unavailable. Switched to silent chat. {exc}"))
+                    else:
+                        console.print(Text(f"Recording unavailable. Type instead. {exc}"))
+                    continue
+                if goal == "/quit":
+                    return
+                if goal.lower().strip().rstrip(".!?") in {
+                    "/chat", "chat mode", "switch to chat", "switch to chat mode",
+                    "switch to text", "switch to text mode", "text mode", "stop listening",
+                }:
+                    mode = "chat"
+                    console.print("Silent chat. Microphone off. Type /voice to resume voice.")
+                    continue
+                if not goal:
+                    console.print("No speech recognized. Try again.")
+                    continue
+                console.print(Text(f"Heard: {goal}"))
+
+            reply = Reply(console, None if mute or mode == "chat" else read_aloud)
+            answer = None
+            try:
+                answer = await brain.handle_goal(goal, on_token=reply.token)
+            except Exception as exc:
+                console.print(Text(f"Turn failed. Check Ollama and the selected model. {exc}"))
+            try:
+                await reply.finish(answer)
+            except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+                console.print(Text(f"Playback unavailable. {exc}"))
+
+    # A blocking microphone read cannot observe asyncio task cancellation.
+    # Let Ctrl+C interrupt it immediately, so the recorder closes in finally.
+    if wake and chat_only:
+        raise typer.BadParameter("Choose --wake or --chat.")
+    def interrupt(signum, frame):
+        raise KeyboardInterrupt
+
+    previous = signal.signal(signal.SIGINT, interrupt)
+    try:
+        asyncio.run(session())
+    except KeyboardInterrupt:
+        console.print("Session stopped.")
+    finally:
+        signal.signal(signal.SIGINT, previous)
 
 
 @app.command()

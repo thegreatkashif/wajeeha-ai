@@ -1,0 +1,7 @@
+-r requirements-core.txt
+ollama>=0.6
+vosk>=0.3.45
+numpy>=1.26
+sherpa-onnx==2.0.4
+num2words>=0.5.14
+webrtcvad-wheels>=2.0.14

@@ -1,8 +1,8 @@
 # Wajeeha AI
 
 A personal, self-hosted AI assistant that plans, remembers, controls a
-smart home, writes/runs code in a workspace with file-path checks and shell confirmations, and — soon — talks
-back in a cloned voice.
+smart home, writes/runs code in a workspace with file-path checks and shell confirmations, and supports
+push-to-talk and wake-word conversations on Linux.
 
 Runs across two machines you already own instead of a single server:
 a laptop does the thinking, a small home server does the always-on chores.
@@ -42,9 +42,73 @@ laptop).
 - **Voice cloning** (`voice/clone.py`) — zero-shot clone from your own
   reference clips using Coqui XTTS-v2, runs on the laptop's CPU
 
+## Talk to Wajeeha on Linux
+
+Install ALSA utilities (arecord), eSpeak NG, and Ollama. Start Ollama
+with your preferred model installed. From the repository root with the
+virtual environment active, run the following commands once.
+
+```bash
+python -m pip install -r requirements-voice.txt
+python -m voice.setup_models
+mkdir -p data
+curl -fL https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip -o data/vosk.zip
+echo '30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498  data/vosk.zip' | sha256sum -c - && unzip data/vosk.zip -d data
+```
+
+With the virtual environment in `.venv`, use `bin/wajeeha` for push-to-talk,
+`bin/wajeeha-chat` for silent chat, or `bin/wajeeha-wake` for hands-free use.
+Listen to the [Kokoro preview](examples/voice/Wajeeha-neural.wav) or
+[original eSpeak preview](examples/voice/Wajeeha.wav).
+
+To start a session with the configured model, run the following commands.
+
+```bash
+ollama pull sachasayan/interimlabs-huihui-qwen3.5-9b-abliterated:q4_k_m
+python cli.py talk
+```
+
+Press Enter on a blank line and wait for the listening prompt. Speak for
+up to six seconds. Recording ends early after about 0.38 seconds of silence
+following speech. Set `--pause-ms 750` for longer pauses. Use `--seconds 10` for a longer window. You can also
+type a message, use `--mute` for silent replies, or type `/quit` to leave.
+
+For silent text chat, run `python cli.py talk --chat`. In wake mode, say
+“Hey Wajeeha, switch to chat” or press Enter while waiting for the wake
+phrase. In silent chat, the microphone stays closed and replies are text
+only. Type `/voice` to resume wake mode, `/talk` for push-to-talk or `/quit`
+to leave. All three modes share one conversation. An explicit `--mute`
+continues to suppress playback across mode changes.
+
+Voice setup generates fixed Kokoro responses under `data/voice_out/quick-v1`.
+Recognition runs during speech. Wake mode warms the voice engine once.
+Newly generated speech is cached in memory only, up to 16 replies.
+
+Common greetings, local time, date, and identity questions have instant
+local answers. Talk streams general knowledge replies from Ollama and can
+start speech after the first sentence. Requests involving tools go through
+the planner. Ollama is asked to keep the model loaded for 15 minutes after
+use to reduce startup delays. This uses RAM while idle.
+
+For hands-free use, run `python cli.py talk --wake` and say **“Hey Wajeeha,
+what is your name?”** Say the phrase again before each new question. Ctrl+C
+stops the session. Wake mode keeps the microphone open while waiting. A local
+keyword detector uses phonetic variants in `voice/keywords.txt`. A 550 ms
+rolling buffer preserves the start of a command. Only detected turns go to
+Vosk. Detection may trigger on similar sounds. The microphone closes during
+processing and playback. Tool actions still require terminal confirmation.
+
+Vosk recognizes English locally. Audio stays in memory. Transcripts go to
+the configured Ollama server, which defaults to localhost. Talk uses
+SQLite for saved facts and skips semantic indexing. Check the transcript
+and review the proposed tools before confirming in the terminal. Existing
+agent confirmations still apply. The local Kokoro Heart voice reads conversational answers
+aloud, which may include personal information. Raw tool results stay on
+screen. eSpeak NG provides fallback speech. Voice cloning is a separate optional feature.
+
 ## Not here yet
 
-Vision, desktop control, a proper wake-word/always-listening loop, a
+Vision, desktop control, a
 mobile app, and a real UI. The plan is to keep adding these as agents
 behind the same orchestrator/tool-call interface the coding and home
 agents already use.
@@ -55,7 +119,7 @@ agents already use.
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-ollama pull llama3.1
+ollama pull sachasayan/interimlabs-huihui-qwen3.5-9b-abliterated:q4_k_m
 cp .env.example .env
 ```
 
@@ -137,8 +201,4 @@ cli.py     entry point
   local-control API for the Home Mini. This agent talks to Home Assistant
   instead — full explanation in the comment block at the top of
   `agents/home_agent.py`. Disabled until `HOME_ASSISTANT_TOKEN` is set.
-- **Local model quality:** `llama3.1` via Ollama is free but less reliable
-  at following strict instructions than cloud models — very short/casual
-  messages sometimes produce a weak response. Full sentences work better,
-  and routing the planner specifically through OpenRouter is an easy fix
-  if that becomes annoying.
+- **Local model** — Wajeeha uses the text-only Qwen3.5-9B Abliterated Q4_K_M build. The weights take about 5.63 GB of disk space.

@@ -159,6 +159,28 @@ class OllamaProvider(LLMProvider):
         self._client = ollama.AsyncClient(host=base_url)
         self._model = model
 
+    def _options(self):
+        options = {"keep_alive": "15m"}
+        if self._model.startswith(("qwen3:", "qwen3.5:")) or "huihui-qwen3.5-9b-abliterated" in self._model:
+            options["think"] = False
+        return options
+
+    async def stream_reply(self, goal, history):
+        messages = [{"role": "system", "content": (
+            "You are Wajeeha. Lead with a short, direct answer in 3 to 8 words. "
+            "Use one more sentence if needed, "
+            "unless asked for detail. No tools or live data. Never claim actions."
+        )}]
+        for turn in history:
+            messages.append({**turn, "content": turn["content"][:1000]})
+        messages.append({"role": "user", "content": goal})
+        stream = await self._client.chat(
+            model=self._model, messages=messages, stream=True, **self._options()
+        )
+        async for chunk in stream:
+            if text := chunk["message"]["content"]:
+                yield text
+
     async def complete(
         self,
         messages: list[dict],
@@ -168,7 +190,11 @@ class OllamaProvider(LLMProvider):
         full_messages = list(messages)
         if system:
             full_messages = [{"role": "system", "content": system}] + full_messages
-        resp = await self._client.chat(model=self._model, messages=full_messages)
+        from brain.planner import PLANNER_SYSTEM_PROMPT
+        options = self._options()
+        if system == PLANNER_SYSTEM_PROMPT:
+            options["format"] = "json"
+        resp = await self._client.chat(model=self._model, messages=full_messages, **options)
         return LLMResponse(
             text=resp["message"]["content"], provider=self.name, model=self._model, raw=resp
         )

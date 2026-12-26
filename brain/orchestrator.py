@@ -6,6 +6,7 @@ from typing import Awaitable, Callable
 from agents.base_agent import BaseAgent
 from brain.llm_router import LLMRouter
 from brain.planner import Plan, Planner
+from brain.quick import conversational, quick_answer
 from memory.long_term import LongTermMemory
 from memory.semantic import DisabledSemanticMemory, SemanticMemory
 from memory.short_term import ShortTermMemory
@@ -36,7 +37,9 @@ class Orchestrator:
         agents: list[BaseAgent],
         max_retries_per_step: int = 2,
         max_plan_steps: int = 12,
+        confirm_plan: ConfirmFn | None = None,
     ) -> None:
+        self._confirm_plan = confirm_plan
         self._llm = llm_router
         self._planner = Planner(llm_router, max_plan_steps=max_plan_steps)
         self._short_term = short_term
@@ -54,21 +57,51 @@ class Orchestrator:
             return ""
         return "\n".join(f"- {h.text} (score={h.score:.2f})" for h in hits)
 
-    async def handle_goal(self, goal: str) -> str:
-        self._short_term.add_user(goal)
-        memory_context = self._gather_memory_context(goal)
-        # Last 3 exchanges (6 turns) of raw conversation, excluding the goal
-        # we just appended above — the planner gets that via `goal` itself,
-        # this is purely "what were we just talking about" context so
-        # follow-ups like "it has an indentation error" resolve correctly.
-        history = self._short_term.as_llm_messages(limit=7)[:-1]
+    async def handle_goal(self, goal: str, *, on_token: Callable[[str], None] | None = None) -> str:
+        answer = quick_answer(goal, set(self._agents))
+        if on_token and not answer:
+            greeting = goal.lower().strip().rstrip("!.?")
+            if greeting in {"are you there", "can you hear me", "are you listening"}:
+                answer = "I'm here. What's on your mind?"
+            elif greeting == "how are you":
+                answer = "I'm doing well. How are you?"
+            elif greeting == "good morning":
+                answer = "Good morning!"
+            elif greeting == "good night":
+                answer = "Good night. Sleep well."
+            elif greeting in {"hi", "hey", "hello", "hello wajeeha"}:
+                answer = "Hi! What can I help you with?"
+            elif greeting in {"thanks", "thank you"}:
+                answer = "You're welcome."
+        if answer:
+            self._short_term.add_user(goal)
+            self._short_term.add_assistant(answer)
+            return answer
 
+        history = self._short_term.as_llm_messages(limit=6)
+
+        if on_token and conversational(goal):
+            provider = self._llm.get()
+            if hasattr(provider, "stream_reply"):
+                parts = []
+                async for token in provider.stream_reply(goal, history):
+                    parts.append(token)
+                    on_token(token)
+                answer = "".join(parts).strip()
+                if not answer:
+                    raise ValueError("Empty model reply")
+                self._short_term.add_user(goal)
+                self._short_term.add_assistant(answer)
+                return answer
+
+        memory_context = self._gather_memory_context(goal)
         plan = await self._planner.create_plan(
             goal=goal,
             available_tools_description=self._describe_all_tools(),
             memory_context=memory_context,
             conversation_history=history,
         )
+        self._short_term.add_user(goal)
         logger.info("Prepared plan with %d steps", len(plan.steps))
 
         if not plan.steps:
@@ -78,6 +111,20 @@ class Orchestrator:
             )
             self._short_term.add_assistant(answer)
             return answer
+
+        for step in plan.steps:
+            agent = self._agents.get(step.agent)
+            if agent is None or step.tool not in agent.tools:
+                answer = f"[{step.agent}.{step.tool}] FAILED: unavailable tool. No steps ran."
+                self._short_term.add_assistant(answer)
+                return answer
+
+        if self._confirm_plan:
+            preview = "\n".join(f"{s.agent}.{s.tool} {s.instruction!r}" for s in plan.steps)
+            if not await self._confirm_plan(f"Run these steps?\n{preview}"):
+                answer = "Cancelled. No steps ran."
+                self._short_term.add_assistant(answer)
+                return answer
 
         step_summary = await self._execute_plan(plan)
         # A plan is a prediction, not evidence. Report actual tool results
@@ -90,17 +137,8 @@ class Orchestrator:
     async def _execute_plan(self, plan: Plan) -> str:
         results: list[str] = []
         for step in plan.steps:
-            agent = self._agents.get(step.agent)
-            if agent is None:
-                step.error = f"Unknown agent '{step.agent}'"
-                results.append(f"[{step.agent}.{step.tool}] FAILED: {step.error}")
-                continue
-
-            spec = agent.tools.get(step.tool)
-            if spec is None:
-                step.error = "Unknown tool"
-                results.append(f"[{step.agent}.{step.tool}] FAILED: {step.error}")
-                continue
+            agent = self._agents[step.agent]
+            spec = agent.tools[step.tool]
             # Do not repeat a side-effecting call after an uncertain failure.
             max_attempts = 1 if spec.destructive else self._max_retries + 1
             for attempt in range(1, max_attempts + 1):
@@ -122,5 +160,10 @@ class Orchestrator:
                         results.append(
                             f"[{step.agent}.{step.tool}] FAILED after {attempt} attempts: {exc}"
                         )
+
+            if step.error is not None:
+                if len(results) < len(plan.steps):
+                    results.append("Remaining steps skipped.")
+                break
 
         return "\n".join(results)

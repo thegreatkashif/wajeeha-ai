@@ -82,3 +82,36 @@ async def test_uncertain_side_effect_not_retried(tmp_path):
         assert agent.calls == 1
     finally:
         storage.close()
+
+
+@pytest.mark.asyncio
+async def test_invalid_plan_repaired_before_execution():
+    from brain.planner import Planner
+    router = ScriptedRouter(["invalid"], {"goal": "hi", "direct_response": "Hi!"})
+    plan = await Planner(router).create_plan("hi", "")
+    assert plan.direct_response == "Hi!"
+    assert len(router.requests) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_last", [True, False])
+async def test_check_entire_plan_before_writes(tmp_path, invalid_last):
+    prompts = []
+
+    async def decline(prompt):
+        prompts.append(prompt)
+        return False
+
+    steps = [{"agent": "memory", "tool": "remember_fact", "instruction": "user | color | red"}]
+    if invalid_last:
+        steps.append({"agent": "memory", "tool": "unknown", "instruction": "x"})
+    router = ScriptedRouter({"goal": "test", "steps": steps})
+    storage = LongTermMemory(str(tmp_path / "test.sqlite"))
+    try:
+        brain = Orchestrator(router, ShortTermMemory(), storage, NoSemantic(),
+                             [MemoryAgent(storage)], confirm_plan=decline)
+        assert "No steps ran" in await brain.handle_goal("test")
+        assert storage.get("user", "color") is None
+        assert len(prompts) == (0 if invalid_last else 1)
+    finally:
+        storage.close()

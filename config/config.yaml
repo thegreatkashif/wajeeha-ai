@@ -15,7 +15,7 @@ llm:
   providers:
 
     ollama:
-      model: llama3.1
+      model: sachasayan/interimlabs-huihui-qwen3.5-9b-abliterated:q4_k_m
       base_url: http://localhost:11434
 
     openrouter:
