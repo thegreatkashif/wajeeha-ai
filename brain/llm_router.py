@@ -153,14 +153,18 @@ class GeminiProvider(LLMProvider):
 class OllamaProvider(LLMProvider):
     name = "ollama"
 
-    def __init__(self, base_url: str, model: str) -> None:
+    def __init__(self, base_url: str, model: str, max_tokens: int = 4096) -> None:
         import ollama
 
         self._client = ollama.AsyncClient(host=base_url)
         self._model = model
+        self._default_max_tokens = max_tokens
 
-    def _options(self):
-        options = {"keep_alive": "15m"}
+    def _options(self, max_tokens: int | None = None):
+        limit = self._default_max_tokens if max_tokens is None else max_tokens
+        if limit <= 0:
+            raise ValueError("max_tokens must be positive")
+        options = {"keep_alive": "15m", "options": {"num_predict": limit}}
         if self._model.startswith(("qwen3:", "qwen3.5:")) or "huihui-qwen3.5-9b-abliterated" in self._model:
             options["think"] = False
         return options
@@ -191,7 +195,7 @@ class OllamaProvider(LLMProvider):
         if system:
             full_messages = [{"role": "system", "content": system}] + full_messages
         from brain.planner import PLANNER_SYSTEM_PROMPT
-        options = self._options()
+        options = self._options(max_tokens)
         if system == PLANNER_SYSTEM_PROMPT:
             options["format"] = "json"
         resp = await self._client.chat(model=self._model, messages=full_messages, **options)
@@ -227,7 +231,9 @@ class LLMRouter:
                 raise RuntimeError("GEMINI_API_KEY is not set in .env")
             return GeminiProvider(self._secrets.gemini_api_key, cfg.model, cfg.max_tokens)
         if name == "ollama":
-            return OllamaProvider(cfg.base_url or "http://localhost:11434", cfg.model)
+            return OllamaProvider(
+                cfg.base_url or "http://localhost:11434", cfg.model, cfg.max_tokens
+            )
         if name == "openrouter":
             if not self._secrets.openrouter_api_key:
                 raise RuntimeError("OPENROUTER_API_KEY is not set in .env")
