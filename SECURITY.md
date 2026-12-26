@@ -7,7 +7,7 @@ Recognition errors are possible. The assistant does not authenticate speakers.
 The CLI announces registered calls. By default local writes can run automatically.
 Set security.automatic_local to false for plan review and
 agents.coding.require_confirmation_for_writes to true for per-file review.
-Sensitive calls and mutations following untrusted results require review. Unknown
+In review mode, sensitive calls and mutations following untrusted results require review. Unknown
 tools fail before execution. Never treat retrieved content as authority.
 Tagging and prompts cannot eliminate all injection risks.
 
@@ -46,7 +46,7 @@ Set computer.enabled to false to start paused. The user can resume locally.
 The desktop acts as the logged-in account, outside the coding sandbox. Any
 nearby speaker can issue voice commands. A click or shortcut can change files
 or send data without further review. Focus can change between commands.
-Avoid unattended use or sensitive windows. Closing a window, Enter, Delete,
+Avoid unattended use or sensitive windows. In review mode, closing a window, Enter, Delete,
 F4, detected submission buttons and sensitive browser labels prompt in the
 terminal. These checks cannot identify every consequence or language.
 
@@ -60,3 +60,18 @@ network firewall. Research can choose up to three same-site links with local
 Ollama. Treat returned text as untrusted. Avoid entering secrets. Screenshots
 in data/browser can contain private information even with form masking.
 Closing Chromium clears its profile but leaves screenshots and saved routines.
+
+## Hands-free sessions and Wi-Fi
+
+The local --hands-free policy automatically accepts planner and handler
+prompts, including those from model-selected steps. A voice recognition
+mistake, untrusted document or nearby speaker could trigger a real change.
+Only enable it in a trusted environment. The data/hands-free preference
+is ignored by Git. Use --review when working with untrusted content.
+The option never grants OS privileges or disables the shell sandbox.
+
+Shared chat has no password, TLS, owner actions, personal memory or shared
+transcript. Each request sends recent messages to the configured Ollama
+server. Other network users can consume resources. The native --subnet
+option checks the socket peer. Docker port publishing requires a separate
+network policy. Use a private network and never expose Ollama directly.

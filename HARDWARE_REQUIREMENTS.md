@@ -29,3 +29,14 @@ portal backend. The optional tray needs Konsole and system PySide6. Browser
 automation requires sandboxed Chromium and Playwright. Each open tab consumes
 additional memory alongside Ollama and speech recognition. Close unused tabs
 on memory-constrained systems. No GPU is required for desktop actions.
+
+## Shared chat estimates
+
+| Module | Minimum setup | Recommended |
+|---|---|---|
+| Client | Modern browser with streaming fetch | Current mobile or desktop browser on trusted Wi-Fi |
+| Chat service | Python 3.12 and aiohttp or Docker with Compose v2 | Linux container, dedicated LAN IP |
+| Qwen 9B inference | CPU, about 5.6 GB for weights plus runtime and context | 16 GB or more system RAM, 12 GB free disk, optional GPU |
+| Desktop automation | Native KDE Wayland and portal | KDE with system Chromium and Konsole |
+
+Compose runs CPU inference by default. It stores its own copy of the model.

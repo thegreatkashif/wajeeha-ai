@@ -29,6 +29,40 @@ See [`deploy/DEPLOYMENT.md`](deploy/DEPLOYMENT.md) for the full two-node
 setup (Tailscale, Docker Compose for the home server, systemd for the
 laptop).
 
+## Local owner mode
+
+Run `bin/wajeeha-chat --hands-free` or `bin/wajeeha-wake --hands-free` to
+announce actions and proceed automatically. This includes window closure,
+submissions, workspace deletion and sandboxed shell execution. KDE still
+controls desktop input. Anyone within earshot can give commands in voice mode.
+To keep this preference for your own launchers, create the local marker
+`mkdir -p data && touch data/hands-free`. Remove that marker to reset it,
+or use `--review` for a single session. The review behavior documented below
+applies when hands-free mode is off. Ctrl+C interrupts a session.
+
+## Share chat with phones and computers
+
+With Ollama and the configured Qwen model already installed, run
+`bin/wajeeha-lan --bind 192.168.1.20 --subnet 192.168.1.0/24`, substituting
+your trusted Wi-Fi IPv4 address and subnet. Open `http://192.168.1.20:8787/`
+on any modern browser on that network. A new chat clears this tab.
+Anyone on the allowed subnet can use inference without a password. HTTP is
+unencrypted. Do not forward this port to the internet. Guest Wi-Fi isolation
+can prevent access. Keep the host awake. Ctrl+C stops a foreground server.
+
+### Docker Compose
+
+From the repository root, run `docker compose up -d --build` with Docker
+Compose v2 and Linux containers. The first start downloads the Ollama image
+and model into a separate named volume. Follow progress with
+`docker compose logs -f model`. Visit `http://127.0.0.1:8787/`. For LAN
+access set `WAJEEHA_BIND` to the host's Wi-Fi IPv4 in .env and recreate
+the stack. Restrict incoming clients to the trusted subnet on your firewall.
+Stop with `docker compose down` to keep the weights. Run either native or
+container chat on a given address and port. The container includes shared
+chat only. The desktop, owner database, audio and private dashboard stay on
+the host. Set WAJEEHA_MODEL to change the Ollama tag.
+
 ## Computer control on KDE Wayland
 
 Start `bin/wajeeha-chat` for keyboard commands or `bin/wajeeha-wake` for voice.
@@ -136,7 +170,7 @@ stops the session. Wake mode keeps the microphone open while waiting. A local
 keyword detector uses phonetic variants in `voice/keywords.txt`. A 550 ms
 rolling buffer preserves the start of a command. Only detected turns go to
 Vosk. Detection may trigger on similar sounds. The microphone closes during
-processing and playback. Tool actions still require terminal confirmation.
+processing and playback. Review mode prompts in the terminal.
 
 Vosk recognizes English locally. Audio stays in memory. Transcripts go to
 the configured Ollama server, which defaults to localhost. Talk uses
@@ -239,7 +273,7 @@ subjects with the OS keyring entries wajeeha/imap_user and wajeeha/imap_password
 App aliases map to absolute executables with no arguments. OCR requires
 Tesseract or requirements-ocr.txt and Fedora English tessdata. Screen
 capture uses grim on compatible Wayland compositors. Camera capture needs
-FFmpeg and /dev/video0. Captures require approval. No ambient recording.
+FFmpeg and /dev/video0. Review mode prompts before capture. No ambient recording.
 
 ### Development checks
 
@@ -291,7 +325,7 @@ lightweight local Ollama install, install `requirements-core.txt` and `ollama`,
 set `memory.semantic.enabled: false` in `config/config.yaml`, and install the
 model in your local Ollama runtime. Short-term and SQLite fact memory still
 work; fuzzy semantic recall is disabled. Use the full requirements file if
-you need the embedding, voice and other optional integrations. Shell commands now always require approval;
+you need the embedding, voice and other optional integrations. In review mode, shell commands require approval.
 `safe_shell_commands` remains in older config files for compatibility but
 no longer bypasses the prompt. Home Assistant mutations also require explicit
 confirmation, and non-interactive sessions decline these prompts. Commands use Bubblewrap. Inspect each preview before approving. Never run Wajeeha as root.

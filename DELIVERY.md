@@ -42,7 +42,7 @@ untested. No personal login, live form submission or microphone was used.
 ## Remaining scope and risks
 
 - This branch is a working subset of the brief. No unrestricted host agent.
-  Shell, deletion and external effects still require manual review. High-risk
+  Review mode prompts for shell, deletion and external effects. High-risk
   steps can trigger both plan and handler review. Spoken commands do not
   identify the speaker. Automatic writes should use a dedicated workspace.
 - The registry validates a strict step envelope. Several tool inputs remain
@@ -273,4 +273,49 @@ A	computer/research.py
 A	computer/routines.py
 M	computer/session.py
 M	tests/test_computer.py
+```
+
+## Owner automation and shared chat release
+
+- 96e103b enabled local --hands-free and --review. 87 tests passed.
+- 563cd9f added a separate Wi-Fi chat service, mobile page and isolation tests.
+  88 tests passed. Native Chromium at 390 by 844 pixels received the expected
+  arithmetic answer from local Qwen and cleared the conversation.
+- 606091d added Docker packaging, Compose and container smoke coverage.
+  Local pytest reported 88 passed and one Docker skip. The GitHub Linux run
+  reported 85 passed and four optional platform skips, including successful
+  Docker build, health, page and non-root checks. Compose configuration was
+  validated. The complete containerized model pull was not exercised.
+- Ruff and mypy passed. Shared chat runs without credentials over HTTP.
+  No second physical Wi-Fi device, cross-platform desktop port, public
+  internet deployment or automatic boot service was tested or installed.
+
+Reproduce with the phase test command above and docker compose up -d --build.
+The app uses the existing model on the native host or a separate model volume
+in Compose. See HARDWARE_REQUIREMENTS.md and the README for details.
+
+[96e103b](https://github.com/thegreatkashif/wajeeha-ai/commit/96e103b)
+
+```text
+M	bin/wajeeha
+M	cli.py
+M	tests/test_computer.py
+```
+
+[563cd9f](https://github.com/thegreatkashif/wajeeha-ai/commit/563cd9f)
+
+```text
+A	bin/wajeeha-lan
+A	dashboard/lan.html
+A	dashboard/lan.py
+A	tests/test_lan.py
+```
+
+[606091d](https://github.com/thegreatkashif/wajeeha-ai/commit/606091d)
+
+```text
+A	.dockerignore
+A	Dockerfile
+A	compose.yaml
+A	tests/test_container.py
 ```

@@ -32,3 +32,13 @@ The systemd sample runs an interactive command without an interactive terminal.
 
 Run the entire suite at each boundary. Keep later capabilities disabled until
 their prerequisites are present. See HARDWARE_REQUIREMENTS.md for sizing.
+
+## Separate entry points
+
+Local talk sessions inject either an interactive decision callback or the
+owner's automatic policy into the orchestrator and computer controller.
+The private dashboard keeps its own approval flow. The shared aiohttp server
+imports neither. It streams text from one configured Ollama chat endpoint,
+accepts up to two active requests and limits message size and history.
+Docker packages only that server and its single-page client. Compose
+adds an internal Ollama service and one model initialization job.
