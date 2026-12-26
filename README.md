@@ -29,6 +29,33 @@ See [`deploy/DEPLOYMENT.md`](deploy/DEPLOYMENT.md) for the full two-node
 setup (Tailscale, Docker Compose for the home server, systemd for the
 laptop).
 
+## Voice Studio
+
+Open **Wajeeha Voice Studio** from the KDE menu or run `bin/wajeeha-studio`.
+The speaker should operate the studio herself.
+
+1. Read the consent statement, tick the box and choose **Start recording**.
+   Read the script naturally in a quiet room for about 10 seconds, then stop.
+   The studio also accepts a 6–20 second recording from the speaker.
+2. Listen to the take and the synthetic English preview. Choose **Record again**
+   to retry. The preview expires after ten minutes.
+3. Optionally name the profile and choose **Use this voice**. Local voice
+   conversations pick up the change on the next English reply. Select
+   **Default voice** to switch back or **Delete** to remove a saved profile.
+
+Close the launch terminal when finished. The studio runs on this computer,
+separately from shared chat. English synthesis uses the reference directly.
+No training job is needed. Urdu and mixed-script responses keep the existing
+Urdu-capable speech path. Results depend on recording quality.
+
+On a fresh installation with the voice dependencies installed, run
+`.venv/bin/python -m voice.setup_models --studio` to download the CPU voice
+model and `bin/install-wajeeha-studio` to add the desktop menu shortcut.
+Pocket TTS by [Kyutai](https://github.com/kyutai-labs/pocket-tts) uses the
+[ONNX conversion](https://github.com/KevinAHM/pocket-tts-onnx-export)
+distributed in the [sherpa-onnx model release](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models).
+The quantized weights carry the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/).
+
 ## Local owner mode
 
 Run `bin/wajeeha-chat --hands-free` or `bin/wajeeha-wake --hands-free` to

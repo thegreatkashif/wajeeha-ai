@@ -40,3 +40,11 @@ on memory-constrained systems. No GPU is required for desktop actions.
 | Desktop automation | Native KDE Wayland and portal | KDE with system Chromium and Konsole |
 
 Compose runs CPU inference by default. It stores its own copy of the model.
+
+## Voice Studio
+
+The English Pocket TTS model downloads about 98 MB and runs on CPU using
+sherpa-onnx. No NVIDIA runtime or XTTS installation is needed for this path.
+Use the host voice environment, a current browser with MediaRecorder and a
+microphone or a short local recording. Each stored mono reference uses
+less than 1 MB. The studio is independent of the Docker chat service.

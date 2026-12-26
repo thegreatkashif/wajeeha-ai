@@ -75,3 +75,19 @@ transcript. Each request sends recent messages to the configured Ollama
 server. Other network users can consume resources. The native --subnet
 option checks the socket peer. Docker port publishing requires a separate
 network policy. Use a private network and never expose Ollama directly.
+
+## Voice Studio
+
+Use only with the speaker's informed permission for recording and synthetic
+speech. The consent checkbox is a self-attestation. The studio cannot verify
+identity. Anyone with access to the local account can use the active voice.
+Never use a cloned voice to authenticate or misrepresent a speaker.
+
+The launch URL grants profile access. Keep it private. The studio binds to
+IPv4 loopback. It processes audio on this machine and stores saved, trimmed
+reference audio with a consent timestamp in voice_samples/studio/profiles.sqlite3.
+The folder is private to the OS account and excluded from Git and the standard
+application backup. It is not separately encrypted. Unsaved references expire
+from server memory after ten minutes. Close the tab to release browser audio.
+Deletion removes a profile from Wajeeha. It cannot recall audio already played,
+exported or copied. An imported original remains wherever the speaker stored it.

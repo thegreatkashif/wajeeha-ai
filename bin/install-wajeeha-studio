@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname -- "$0")/.."
+directory="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+mkdir -p "$directory"
+cat > "$directory/wajeeha-studio.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Wajeeha Voice Studio
+Comment=Record, preview and select a local English voice
+Exec="$PWD/bin/wajeeha-studio"
+Icon=audio-input-microphone
+Terminal=true
+Categories=AudioVideo;Audio;
+EOF

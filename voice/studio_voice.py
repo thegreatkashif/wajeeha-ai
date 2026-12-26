@@ -1,0 +1,139 @@
+"""Local consented English references. Only saved profiles reach disk."""
+
+import io
+import sqlite3
+import threading
+import wave
+from contextlib import contextmanager
+from functools import lru_cache
+from pathlib import Path
+
+ROOT = Path("data/sherpa-onnx-pocket-tts-int8-2026-01-26")
+STORE = Path("voice_samples/studio")
+RATE = 24000
+PREVIEW = "Hey Kashif, it's Wajeeha. I'm here. What would you like to work on today?"
+_lock = threading.Lock()
+
+
+@contextmanager
+def database():
+    STORE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    db = sqlite3.connect(STORE / "profiles.sqlite3")
+    db.row_factory = sqlite3.Row
+    try:
+        db.execute("PRAGMA secure_delete=ON")
+        db.execute("""CREATE TABLE IF NOT EXISTS profiles (
+          id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, pcm BLOB NOT NULL,
+          consented_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, active INTEGER NOT NULL)""")
+        with db:
+            yield db
+    finally:
+        db.close()
+
+
+def profiles():
+    with database() as db:
+        return [dict(r) for r in db.execute("SELECT id,name,active FROM profiles ORDER BY id DESC")]
+
+
+def change(action, key=0, name="", pcm=None):
+    with database() as db:
+        if action == "delete":
+            db.execute("DELETE FROM profiles WHERE id=?", (key,))
+            return
+        db.execute("UPDATE profiles SET active=0")
+        if action == "save":
+            db.execute("INSERT INTO profiles(name,pcm,active) VALUES(?,?,1)", (name, pcm))
+        elif action == "use" and key:
+            if not db.execute("UPDATE profiles SET active=1 WHERE id=?", (key,)).rowcount:
+                raise ValueError("This profile was removed. Reload the page.")
+
+
+def prepare(pcm):
+    import numpy as np
+
+    if len(pcm) % 2 or not RATE * 2 * 6 <= len(pcm) <= RATE * 2 * 20:
+        raise ValueError("Record 6 to 20 seconds of speech.")
+    samples = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
+    if np.mean(np.abs(samples) > 0.995) > 0.002:
+        raise ValueError("Too loud. Move back a little and try again.")
+    samples -= samples.mean()
+    frames = samples[: len(samples) // 480 * 480].reshape(-1, 480)
+    levels = np.sqrt(np.mean(frames**2, axis=1))
+    voiced = np.flatnonzero(levels > max(0.009, np.percentile(levels, 95) * 0.15))
+    if len(voiced) < 180:
+        raise ValueError("Too little clear speech. Move closer and read the full prompt.")
+    if np.percentile(levels, 10) > np.percentile(levels, 90) * 0.58:
+        raise ValueError("Constant noise detected. Try a quieter room.")
+    start = max(0, (voiced[0] - 5) * 480)
+    samples = samples[start : (voiced[-1] + 6) * 480]
+    return (samples * (28000 / np.max(np.abs(samples)))).astype("<i2").tobytes()
+
+
+@lru_cache(maxsize=1)
+def engine():
+    import sherpa_onnx as s
+
+    files = dict(
+        lm_flow="lm_flow.int8.onnx",
+        lm_main="lm_main.int8.onnx",
+        encoder="encoder.onnx",
+        decoder="decoder.int8.onnx",
+        text_conditioner="text_conditioner.onnx",
+        vocab_json="vocab.json",
+        token_scores_json="token_scores.json",
+    )
+    if not all((ROOT / f).is_file() for f in files.values()):
+        raise FileNotFoundError("Install Pocket TTS with python -m voice.setup_models --studio")
+    pocket = s.OfflineTtsPocketModelConfig(
+        **{k: str(ROOT / v) for k, v in files.items()}, voice_embedding_cache_capacity=0
+    )
+    return s.OfflineTts(
+        s.OfflineTtsConfig(model=s.OfflineTtsModelConfig(pocket=pocket, num_threads=3))
+    )
+
+
+def render(text, pcm):
+    import numpy as np
+    import sherpa_onnx as s
+
+    with _lock:
+        cfg = s.GenerationConfig()
+        cfg.reference_sample_rate = RATE
+        cfg.reference_audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
+        cfg.num_steps = 5
+        audio = engine().generate(text, config=cfg)
+        samples = (np.clip(audio.samples, -1, 1) * 32767).astype("<i2")
+        if not samples.size:
+            raise RuntimeError("No speech generated")
+        out = io.BytesIO()
+        with wave.open(out, "wb") as wav:
+            wav.setparams((1, 2, audio.sample_rate, 0, "NONE", "NONE"))
+            wav.writeframes(samples.tobytes())
+        return out.getvalue()
+
+
+def active():
+    if not (STORE / "profiles.sqlite3").is_file():
+        return None
+    with database() as db:
+        return db.execute(
+            "SELECT id,pcm FROM profiles WHERE active=1 AND consented_at IS NOT NULL"
+        ).fetchone()
+
+
+def play(text):
+    from voice.interrupt import play_command
+
+    try:
+        row = active()
+        if row is None:
+            return False
+        audio = render(text, row["pcm"])
+        current = active()
+        if current and current["id"] == row["id"]:
+            play_command(["aplay", "-q"], input=audio, check=True, timeout=120)
+            return True
+    except (OSError, ImportError, RuntimeError, ValueError, sqlite3.Error):
+        pass
+    return False
