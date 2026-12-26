@@ -68,12 +68,14 @@ async def _build_orchestrator(
 
     agents: list[BaseAgent] = []
     
-    agents.append(MemoryAgent(long_term))
+    agents.append(MemoryAgent(long_term, confirm_fn=_confirm))
 
     if config.agents.coding.enabled:
         agents.append(
             CodingAgent(
                 workspace_root=config.agents.coding.workspace_root,
+                timeout=config.agents.coding.timeout_seconds,
+                output_limit=config.agents.coding.output_bytes,
                 safe_shell_commands=config.agents.coding.safe_shell_commands,
                 require_confirmation_for_writes=config.agents.coding.require_confirmation_for_writes,
                 confirm_fn=_confirm,

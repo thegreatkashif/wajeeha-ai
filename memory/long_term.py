@@ -74,6 +74,14 @@ class LongTermMemory:
         self._conn.commit()
         return cur.rowcount > 0
 
+    def delete_current(self, fact: LongTermFact) -> bool:
+        with self._conn:
+            result = self._conn.execute(
+                "DELETE FROM facts WHERE id=? AND updated_at=? AND value=?",
+                (fact.id, fact.updated_at.isoformat(), fact.value),
+            )
+            return result.rowcount == 1
+
     def all(self) -> list[LongTermFact]:
         rows = self._conn.execute(
             "SELECT id, category, key, value, created_at, updated_at FROM facts "

@@ -87,6 +87,8 @@ class VoiceConfig(BaseModel):
 
 
 class CodingAgentConfig(BaseModel):
+    timeout_seconds: float = Field(30, gt=0, le=600)
+    output_bytes: int = Field(65536, ge=64, le=1048576)
     enabled: bool = True
     workspace_root: str = "./workspace"
     safe_shell_commands: list[str] = Field(default_factory=list)

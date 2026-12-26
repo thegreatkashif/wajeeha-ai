@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from typing import Awaitable, Callable
 from agents.base_agent import BaseAgent
 from memory.long_term import LongTermMemory
 
@@ -37,7 +38,8 @@ class MemoryAgent(BaseAgent):
     name = "memory"
     description = "Remembers and recalls durable facts (devices, servers, preferences, projects)."
 
-    def __init__(self, long_term: LongTermMemory) -> None:
+    def __init__(self, long_term: LongTermMemory, confirm_fn: Callable[[str], Awaitable[bool]] | None = None) -> None:
+        self._confirm = confirm_fn
         self._long_term = long_term
         super().__init__()
 
@@ -94,5 +96,9 @@ class MemoryAgent(BaseAgent):
         if parts is None:
             return "forget_fact expects '<category> | <key>'"
         category, key = parts
-        deleted = self._long_term.delete(category, key)
-        return "Forgotten." if deleted else "No such fact was stored."
+        fact = self._long_term.get(category, key)
+        if fact is None:
+            return "No such fact was stored."
+        if not self._confirm or not await self._confirm(f"Forget {category!r}.{key!r} = {fact.value!r}?"):
+            return "Deletion cancelled."
+        return "Forgotten." if self._long_term.delete_current(fact) else "Deletion cancelled. Fact changed."
