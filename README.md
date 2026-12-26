@@ -58,8 +58,6 @@ echo '30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498  data/vos
 
 With the virtual environment in `.venv`, use `bin/wajeeha` for push-to-talk,
 `bin/wajeeha-chat` for silent chat, or `bin/wajeeha-wake` for hands-free use.
-Listen to the [Kokoro preview](examples/voice/Wajeeha-neural.wav) or
-[original eSpeak preview](examples/voice/Wajeeha.wav).
 
 To start a session with the configured model, run the following commands.
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import re
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict, PrivateAttr
 
 from brain.llm_router import LLMRouter
 
@@ -25,15 +25,17 @@ Example when memory is available, for "remember my favorite color is blue":
 
 
 class PlanStep(BaseModel):
-    agent: str
-    tool: str
-    instruction: str
-    result: str | None = None
-    error: str | None = None
-    attempts: int = 0
+    model_config = ConfigDict(strict=True, extra="forbid")
+    agent: str = Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")
+    tool: str = Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")
+    instruction: str = Field(max_length=131072)
+    _result: str | None = PrivateAttr(default=None)
+    _error: str | None = PrivateAttr(default=None)
+    _attempts: int = PrivateAttr(default=0)
 
 
 class Plan(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
     goal: str
     direct_response: str | None = None
     steps: list[PlanStep] = Field(default_factory=list)
@@ -100,3 +102,4 @@ class Planner:
                     f"\nReturn valid JSON with at most {self._max_plan_steps} steps. "
                     "For an empty plan include a nonempty direct_response string."
                 )
+        raise RuntimeError("Planner attempts exhausted")

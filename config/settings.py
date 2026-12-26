@@ -110,6 +110,7 @@ class LoggingConfig(BaseModel):
 
 
 class LLMConfig(BaseModel):
+    planner_provider: str | None = None
     default_provider: str
     providers: dict[str, LLMProviderConfig]
 

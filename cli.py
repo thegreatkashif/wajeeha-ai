@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import json
 import sys
 import subprocess
 import signal
@@ -9,10 +10,11 @@ from pathlib import Path
 
 import typer
 from rich.console import Console
-from rich.logging import RichHandler
+
 from rich.prompt import Confirm
 from rich.text import Text
 
+from agents.base_agent import BaseAgent
 from agents.coding_agent import CodingAgent
 from agents.home_agent import HomeAgent
 from brain.llm_router import LLMRouter
@@ -27,12 +29,16 @@ app = typer.Typer(add_completion=False)
 console = Console()
 
 
+class EventFormatter(logging.Formatter):
+    def format(self, record):
+        return json.dumps({"time": record.created, "level": record.levelname,
+                           "source": record.name, "event": str(record.msg)[:120]})
+
+
 def _setup_logging(level: str) -> None:
-    logging.basicConfig(
-        level=level,
-        format="%(message)s",
-        handlers=[RichHandler(console=console, rich_tracebacks=True)],
-    )
+    handler = logging.StreamHandler()
+    handler.setFormatter(EventFormatter())
+    logging.basicConfig(level=level, handlers=[handler])
 
 
 async def _confirm(prompt: str) -> bool:
@@ -60,7 +66,7 @@ async def _build_orchestrator(
         embedding_model=config.memory.semantic.embedding_model,
     ) if config.memory.semantic.enabled else DisabledSemanticMemory())
 
-    agents = []
+    agents: list[BaseAgent] = []
     
     agents.append(MemoryAgent(long_term))
 

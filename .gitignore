@@ -13,3 +13,14 @@ data/voice_out/
 deploy/home-server/mosquitto/mosquitto.conf
 deploy/home-server/mosquitto/passwd
 deploy/home-server/storage/
+.env.*
+!.env.example
+*.db*
+*.sqlite*
+*.wav
+*.flac
+*.mp3
+*.log
+backups/
+.mypy_cache/
+.ruff_cache/

@@ -21,7 +21,6 @@ automatically by the `TTS` package on first use.
 from __future__ import annotations
 
 import glob
-import os
 from pathlib import Path
 
 

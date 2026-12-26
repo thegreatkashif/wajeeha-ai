@@ -6,6 +6,7 @@ from typing import Awaitable, Callable
 from agents.base_agent import BaseAgent
 from brain.llm_router import LLMRouter
 from brain.planner import Plan, Planner
+from brain.registry import Registry
 from brain.quick import conversational, quick_answer
 from memory.long_term import LongTermMemory
 from memory.semantic import DisabledSemanticMemory, SemanticMemory
@@ -45,7 +46,8 @@ class Orchestrator:
         self._short_term = short_term
         self._long_term = long_term
         self._semantic = semantic
-        self._agents: dict[str, BaseAgent] = {a.name: a for a in agents}
+        self.registry = Registry(agents)
+        self._agents = self.registry.agents
         self._max_retries = max_retries_per_step
 
     def _describe_all_tools(self) -> str:
@@ -142,16 +144,16 @@ class Orchestrator:
             # Do not repeat a side-effecting call after an uncertain failure.
             max_attempts = 1 if spec.destructive else self._max_retries + 1
             for attempt in range(1, max_attempts + 1):
-                step.attempts = attempt
+                step._attempts = attempt
                 try:
-                    step.result = await agent.run_tool(step.tool, step.instruction)
-                    step.error = None
-                    results.append(f"[{step.agent}.{step.tool}] {step.result}")
+                    step._result = await agent.run_tool(step.tool, step.instruction)
+                    step._error = None
+                    results.append(f"[{step.agent}.{step.tool}] {step._result}")
                     break
                 except Exception as exc:  # noqa: BLE001 — deliberately broad: any
                     # tool failure should be caught, logged, and retried/reported
                     # rather than crashing the whole plan.
-                    step.error = str(exc)
+                    step._error = str(exc)
                     logger.warning(
                         "Step %s.%s failed (attempt %d): %s",
                         step.agent, step.tool, attempt, exc,
@@ -161,7 +163,7 @@ class Orchestrator:
                             f"[{step.agent}.{step.tool}] FAILED after {attempt} attempts: {exc}"
                         )
 
-            if step.error is not None:
+            if step._error is not None:
                 if len(results) < len(plan.steps):
                     results.append("Remaining steps skipped.")
                 break

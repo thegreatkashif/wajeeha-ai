@@ -164,7 +164,7 @@ class OllamaProvider(LLMProvider):
         limit = self._default_max_tokens if max_tokens is None else max_tokens
         if limit <= 0:
             raise ValueError("max_tokens must be positive")
-        options = {"keep_alive": "15m", "options": {"num_predict": limit}}
+        options: dict = {"keep_alive": "15m", "options": {"num_predict": limit}}
         if self._model.startswith(("qwen3:", "qwen3.5:")) or "huihui-qwen3.5-9b-abliterated" in self._model:
             options["think"] = False
         return options
@@ -256,4 +256,7 @@ class LLMRouter:
         system: str | None = None,
         max_tokens: int | None = None,
     ) -> LLMResponse:
+        from brain.planner import PLANNER_SYSTEM_PROMPT
+        if system == PLANNER_SYSTEM_PROMPT and provider is None:
+            provider = self._config.llm.planner_provider
         return await self.get(provider).complete(messages, system=system, max_tokens=max_tokens)

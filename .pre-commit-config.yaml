@@ -1,0 +1,13 @@
+repos:
+  - repo: local
+    hooks:
+      - id: private-files
+        name: Block local data and recordings
+        entry: Private runtime files must stay local
+        language: fail
+        files: '(?i)(^|/)(voice_samples|data|logs|workspace|backups)/|(^|/)\.env(?!\.example$)|\.(db|sqlite[0-9]*|wav|mp3|flac|log)([.-].*)?$'
+      - id: detect-secrets
+        name: Detect secrets
+        entry: .venv/bin/detect-secrets-hook
+        language: system
+        args: [--no-verify]
