@@ -116,7 +116,7 @@ Once you have reference audio:
 mkdir voice_samples
 # drop 3-10 clean WAV/MP3 clips (10-30s each) of the target voice in there
 ```
-Set `voice.enabled: true` in `config/config.yaml`, then:
+Follow the consent and local XTTS installation steps in README.md first. Set both `voice.enabled` and `voice.speaker_consented` only for consented clips. Then run
 ```bash
 python cli.py speak "Good morning, lights are on."
 ```

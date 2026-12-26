@@ -104,12 +104,108 @@ agent confirmations still apply. The local Kokoro Heart voice reads conversation
 aloud, which may include personal information. Raw tool results stay on
 screen. eSpeak NG provides fallback speech. Voice cloning is a separate optional feature.
 
-## Not here yet
+## Local automation and control
 
-Vision, desktop control, a
-mobile app, and a real UI. The plan is to keep adding these as agents
-behind the same orchestrator/tool-call interface the coding and home
-agents already use.
+Run commands from the repository root on Linux with Python 3.12+ and
+a virtual environment named `.venv`. Install `requirements-voice.txt` for
+the laptop. The 9B model is text only. See [architecture](ARCHITECTURE.md),
+[hardware planning](HARDWARE_REQUIREMENTS.md), [trust and recovery](SECURITY.md)
+and [phase verification](DELIVERY.md).
+
+| Command | Behavior |
+|---|---|
+| `python cli.py doctor` | Check local dependencies and RAM without recording |
+| `bin/wajeeha-dashboard` | Print a private token URL for chat, approvals, facts, audit and session stop |
+| `bin/wajeeha-chat` | Start silent chat. Type `/voice`, `/chat`, `/undo` or `/quit` |
+| `bin/wajeeha-wake --timings` | Show cumulative stage timings. Headphone users may add `--barge-in` |
+| `python cli.py reminders` | Run notification delivery. This worker must be running for pop-ups |
+| `python cli.py workflow plan.json` | Review and checkpoint a local plan with at most 12 steps |
+| `python cli.py evaluate` | Send four synthetic prompts to local Ollama, without executing tools |
+| `python cli.py stop` | Interrupt active talk sessions in this checkout |
+
+The console listens on 127.0.0.1 only. Treat the printed link as a password.
+Opening the console does not start a microphone. Browser chat uses a separate
+session, excludes shell and device adapters, and asks for approval before
+tool calls. Dashboard edits to facts are direct local changes.
+
+### Local requests
+
+Try “Add a task review notes”, “Remind me in 10 minutes to stretch”,
+“Show my reminders”, “Daily briefing” or “Search workspace for deployment”.
+Set `local.timezone` to an IANA name or leave it null to follow Linux local time.
+The worker defers alerts between 23:00 and 07:00 by default. The sample
+systemd unit in deploy/laptop expects a checkout at %h/wajeeha-ai. Configure
+the paths for your installation before enabling it. No service is installed by setup.
+
+Organizer rows persist in SQLite. Example tool instructions include
+`expense | lunch | 12.50 | | food`, `budget | food | 100` and
+`reminder | call | 2027-01-12T09:00 | weekly`. Drafts stay local.
+Search indexes supported workspace files up to 5 MB on demand. It ranks
+SQLite FTS5 matches with hashed term vectors. Citations point to chunk starts.
+PDF and Office lines refer to extracted text. Use only trusted documents.
+
+Workflow example
+
+```json
+{"goal":"Review open tasks","steps":[{"agent":"organizer","tool":"show","instruction":"task"}]}
+```
+
+The source file hash identifies the run. Independent reads are batched up
+to three at a time. A write interrupted mid-flight requires manual review.
+
+### English and Urdu
+
+Install `requirements-urdu.txt` and put the Systran/faster-whisper-large-v3
+CTranslate2 model, vocabulary, config, tokenizer and preprocessor in
+`data/whisper-large-v3`. Use `bin/wajeeha-wake --language ur` for Urdu
+or `--language auto` for multilingual recognition. The wake phrase stays in
+English. Whisper decodes after speech ends. English Vosk streams while
+you speak. Urdu script uses the eSpeak NG Urdu voice. Code switching and
+recognition can be imperfect. The optional headphone interruption path
+uses WebRTC VAD during conversational turns only and has no acoustic
+echo cancellation. Keep it off on loudspeakers.
+
+For consented English cloning, install coqui-tts separately and supply
+the licensed XTTS model under data/xtts_v2. Use
+`python -m voice.prepare voice_samples/clip.wav --speaker-consented`
+only with the speaker's explicit permission. Point voice.reference_samples_dir
+at voice_samples/prepared and set both voice.enabled and voice.speaker_consented.
+Talk requires 4 GiB free NVIDIA memory and a successful render within
+voice.clone_timeout seconds. It otherwise uses Kokoro. No raw recordings belong in Git.
+
+### Optional adapters
+
+Configure only what you need. The default external host lists are empty.
+An allowlist entry permits egress to that exact host. Keep private domains
+and credentials outside published files. Local model selection is under llm.
+The optional planner_provider overrides the default for planning only.
+Set security.allow_cloud or security.allow_home only when intended.
+
+```yaml
+integrations:
+  web_hosts: []
+  mail_host: ""
+  apps: {}
+  ocr: false
+  screen: false
+  camera: false
+  ocr_languages: eng
+```
+
+The web reader fetches up to three supplied HTTPS URLs. IMAP reads unread
+subjects with the OS keyring entries wajeeha/imap_user and wajeeha/imap_password.
+App aliases map to absolute executables with no arguments. OCR requires
+Tesseract or requirements-ocr.txt and Fedora English tessdata. Screen
+capture uses grim on compatible Wayland compositors. Camera capture needs
+FFmpeg and /dev/video0. Captures require approval. No ambient recording.
+
+### Development checks
+
+Install requirements-dev.txt and run `.venv/bin/pre-commit install`.
+Run `python -m pytest -q -o asyncio_default_fixture_loop_scope=function`,
+`ruff check agents brain cli.py config dashboard memory voice` and
+`mypy agents brain cli.py config dashboard memory voice`. Bubblewrap and
+util-linux must be available for shell integration tests.
 
 ## Quick start (single machine, for development)
 
@@ -122,7 +218,7 @@ cp .env.example .env
 ```
 
 `llm.default_provider` is `ollama` out of the box — free, local, no key
-needed. Add `OPENROUTER_API_KEY` to `.env` and flip `default_provider` to
+needed. Explicitly enable security.allow_cloud, configure the provider key and flip `default_provider` to
 `openrouter` in `config/config.yaml` for stronger cloud models (any slug
 from https://openrouter.ai/models). Home Assistant and voice are optional
 and stay disabled until you configure them.
@@ -156,8 +252,7 @@ work; fuzzy semantic recall is disabled. Use the full requirements file if
 you need the embedding, voice and other optional integrations. Shell commands now always require approval;
 `safe_shell_commands` remains in older config files for compatibility but
 no longer bypasses the prompt. Home Assistant mutations also require explicit
-confirmation, and non-interactive sessions decline these prompts. A workspace working directory is not an OS
-sandbox, so inspect commands before approving. Never run Wajeeha as root.
+confirmation, and non-interactive sessions decline these prompts. Commands use Bubblewrap. Inspect each preview before approving. Never run Wajeeha as root.
 
 ## Offline tests
 

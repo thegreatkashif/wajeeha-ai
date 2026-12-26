@@ -121,3 +121,11 @@ local:
   timezone: null
   quiet_start: 23
   quiet_end: 7
+integrations:
+  web_hosts: []
+  mail_host: ""
+  apps: {}
+  ocr: false
+  camera: false
+  screen: false
+  ocr_languages: eng
