@@ -76,7 +76,8 @@ def speak(answer: str) -> None:
             play_command(["espeak-ng", "-v", language, "--stdin"], input=phrase,
                            text=True, check=True, timeout=90)
         return
-    if try_clone(text, get_config().voice):
+    from voice.studio_voice import play
+    if play(text) or try_clone(text, get_config().voice):
         return
     try:
         neural.play(text)

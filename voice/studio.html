@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voice Studio · Wajeeha</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#29272c;--muted:#69636b;--accent:#ae402c;--line:#e7e1dc}
+body{margin:0;color:var(--ink);background:#f8f6f2;font:16px/1.5 system-ui,sans-serif}
+header,main{width:min(720px,92%);margin:auto}
+header,.row,.brand,.buttons,nav{display:flex;align-items:center;gap:12px}
+header,.row{justify-content:space-between}
+header{padding:24px 0;border-bottom:1px solid var(--line)}
+.brand{letter-spacing:-.6px;font-weight:700;font-size:19px}
+.logo{display:flex;align-items:center;justify-content:center;gap:3px;width:34px;height:34px;border-radius:12px;background:var(--ink)}
+.logo i{width:3px;background:#ffa990;height:10px;border-radius:5px}
+.logo i:nth-child(2){height:21px}.logo i:nth-child(3){height:15px}
+small,.muted{color:var(--muted);font-size:14px}
+h1{font:normal clamp(36px,6vw,52px)/1.1 Georgia,serif;letter-spacing:-1.8px;margin:30px 0 8px}
+p{margin:0 0 18px}
+.card{background:white;padding:clamp(16px,4vw,32px);border-radius:24px;border:1px solid var(--line);box-shadow:0 10px 28px #46362106}
+nav{font-size:14px;color:var(--muted);gap:10px;margin-bottom:22px}
+nav b{font-weight:500}nav b.current{color:var(--accent);font-weight:700}
+nav i{height:1px;flex:1;background:var(--line)}
+blockquote{margin:12px 0 16px;font:normal clamp(21px,3.5vw,26px)/1.42 Georgia,serif}
+label{display:flex;gap:10px;font-size:14px;align-items:flex-start}
+input[type=checkbox]{flex:none;margin:3px 0 0;accent-color:var(--accent);width:18px;height:18px}
+input[type=text]{font:inherit;border:1px solid #cfc7c5;padding:11px;border-radius:12px;width:100%;margin:8px 0 14px}
+button{border:0;cursor:pointer;font:inherit;font-weight:600;color:var(--ink);background:#f1eeeb;border-radius:30px;padding:12px 20px}
+.primary{background:var(--accent);color:white}
+button:disabled{cursor:default;opacity:.48}
+button:hover:enabled{filter:brightness(.93)}
+button:focus-visible,input:focus-visible{outline:3px solid #4275b0;outline-offset:3px}
+.buttons{justify-content:center;flex-wrap:wrap;margin-top:18px}
+.link{font-size:14px;padding:8px 10px;background:transparent;text-decoration:underline;text-underline-offset:4px}
+#meter{display:flex;gap:3px;align-items:center;height:58px;overflow:hidden}
+#meter i{border-radius:5px;flex:1;background:#e48c72;min-height:3px}
+#wave{padding:10px 20px;background:#fff3ee;border-radius:15px;margin:18px 0;display:flex;gap:20px;align-items:center}
+#wave>div{flex:1}time{font-variant-numeric:tabular-nums;color:var(--accent)}
+audio{width:100%;display:block;margin:8px 0 18px}
+h2{margin:24px 0 10px;font-size:19px;letter-spacing:-.4px}
+.profile{border-top:1px solid var(--line);padding:12px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.profile strong{flex:1;overflow-wrap:anywhere;font-size:15px}
+.profile button{font-size:14px;padding:8px 14px}
+.active{color:#18654a;background:#e2f1e8;padding:4px 12px;border-radius:20px;font-size:13px}
+#message{color:var(--accent);margin:12px 0 0;text-align:center;font-size:15px}
+#message:empty{display:none}
+footer{padding:14px 0 32px;font-size:13px;color:var(--muted)}
+[hidden]{display:none!important}
+@media(max-width:490px){header{padding:14px 0}nav{font-size:13px;gap:5px}h1{margin-top:18px}.buttons{gap:4px}button{font-size:15px;padding:12px 16px}.profile strong{min-width:120px}}
+</style>
+<header><span class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span> Wajeeha</span><small>Private · On this computer</small></header>
+<main>
+<h1>Voice Studio</h1>
+<p class="muted">Give Wajeeha a familiar voice for English replies.</p>
+<section class="card">
+<nav aria-label="Progress"><b class="current">1 &nbsp; Record</b><i></i><b>2 &nbsp; Listen</b><i></i><b>3 &nbsp; Use voice</b></nav>
+<section id="recordView">
+<div class="row"><small>Read aloud · 6–18 seconds</small><button id="next" class="link">New script</button></div>
+<blockquote id="script"></blockquote>
+<div id="wave"><div id="meter" aria-hidden="true"></div><time id="clock">0:00</time></div>
+<label><input type="checkbox" id="consent">I’m the speaker. I agree to record my voice and let Wajeeha create and use a synthetic version of it on this computer.</label>
+<div class="buttons">
+<button disabled class="primary" id="record">● &nbsp; Start recording</button>
+<button disabled class="link" id="importBtn">Choose audio file</button>
+<input type="file" id="file" accept="audio/*" hidden>
+</div>
+</section>
+<section id="reviewView" hidden>
+<strong>Your recording</strong><audio id="original" controls></audio>
+<div id="generated" hidden>
+<strong>Wajeeha’s preview</strong><audio id="preview" controls></audio>
+<label for="name">Voice name</label><input type="text" id="name" maxlength="36" placeholder="Wajeeha">
+</div>
+<div class="buttons"><button class="primary" id="save" hidden>Use this voice</button><button id="retry">Record again</button></div>
+</section>
+<section id="done" hidden><strong>Your voice is active.</strong><p>Wajeeha will use it for the next English reply in local voice mode. You can close the studio now.</p><button id="again">Add another voice</button></section>
+<p id="message" role="status" aria-live="polite"></p>
+</section>
+<h2>My voices</h2>
+<div id="profiles"></div>
+<footer>Only voices you save are kept. Delete a voice here to withdraw permission. Urdu replies use the existing Urdu voice.</footer>
+</main>
+<script>
+const $=s=>document.querySelector(s), token=location.hash.slice(1)||sessionStorage.getItem('key')||'';
+if(token){sessionStorage.setItem('key',token);history.replaceState(null,'','/')}
+const scripts=[
+"Hi, it’s Wajeeha. How was your day? I’ve been looking forward to hearing all about it. Let’s settle in and decide what to do next.",
+"Good morning! I hope you slept well. There’s plenty of time to get things done today, so let’s take it one step at a time.",
+"That’s a great idea! Let me think for a moment. We could start with something simple, see how it goes, and make it our own."
+];
+let limit,index=0,take='',ready=false,rec,ctx,frame,start,stream,working=false;
+const bars=Array.from({length:82},(_,i)=>$('#meter').appendChild(document.createElement('i')));
+function rest(){bars.forEach((b,i)=>b.style.height=(3+Math.abs(Math.sin(i*1.79)*Math.sin(i*.18))*Math.exp(-Math.pow((i-41)/32,2))*42)+'px')}
+rest();$('#script').textContent=scripts[0];
+$('#next').onclick=()=>{$('#script').textContent=scripts[++index%scripts.length]};
+function msg(text){$('#message').textContent=text}
+function stage(i){
+  ['recordView','reviewView','done'].forEach((id,n)=>$('#'+id).hidden=i!==n);
+  document.querySelectorAll('nav b').forEach((b,n)=>b.classList.toggle('current',n===i));msg('');
+}
+async function api(path,body,headers={}){
+  const response=await fetch('/'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...headers},body});
+  if(!response.ok)throw Error(response.status===401?'Reopen Voice Studio from the launcher.':(await response.text()).slice(0,170));
+  return response;
+}
+function controls(){
+  const allowed=ready&&$('#consent').checked&&!working;
+  $('#record').disabled=!allowed;$('#importBtn').disabled=!allowed||!!rec;
+  $('#consent').disabled=working||!!rec;$('#next').disabled=working||!!rec;
+}
+$('#consent').onchange=controls;
+function status(data){
+  ready=data.ready; controls();
+  if(!ready)msg('Install the studio model with .venv/bin/python -m voice.setup_models --studio');
+  const list=$('#profiles');list.replaceChildren();
+  for(const p of [{id:0,name:'Default voice',active:!data.profiles.some(p=>p.active)},...data.profiles]){
+    const row=document.createElement('div');row.className='profile';
+    row.appendChild(document.createElement('strong')).textContent=p.name;
+    if(p.active){const badge=row.appendChild(document.createElement('span'));badge.className='active';badge.textContent='In use'}
+    else{const use=row.appendChild(document.createElement('button'));use.textContent='Use';use.onclick=()=>edit('use',p.id)}
+    if(p.id){const del=row.appendChild(document.createElement('button'));del.textContent='Delete';del.className='link';
+      del.onclick=()=>{if(confirm('Permanently delete this saved voice?'))edit('delete',p.id)}}
+    list.append(row)
+  }
+}
+async function edit(action,id){
+  try{
+    const response=await api('profile',JSON.stringify({action,id,take,name:$('#name').value,consent:$('#consent').checked}),{'Content-Type':'application/json'});
+    status(await response.json());
+    if(action==='save'){take='';reset();stage(2)}
+    else if(action!=='discard'&&!$('#done').hidden)stage(0);
+  }catch(e){msg(e.message)}
+}
+function reset(){
+  for(const audio of document.querySelectorAll('audio')){audio.pause();URL.revokeObjectURL(audio.src);audio.removeAttribute('src');audio.load()}
+  $('#generated').hidden=$('#save').hidden=true;$('#file').value='';$('#name').value='';
+  $('#consent').checked=false;$('#clock').textContent='0:00';controls();stage(0);
+}
+$('#save').onclick=async()=>{$('#save').disabled=true;$('#retry').disabled=true;await edit('save');$('#save').disabled=false;$('#retry').disabled=false};
+$('#again').onclick=reset;
+$('#retry').onclick=()=>{if(take)edit('discard');take='';reset();$('#consent').checked=true;controls()};
+async function review(blob){
+  working=true;controls();stage(1);$('#retry').disabled=true;
+  $('#original').src=URL.createObjectURL(blob);
+  msg('Checking your recording…');
+  try{
+    if(blob.size>10000000)throw Error('Choose an audio file smaller than 10 MB.');
+    const decoder=new OfflineAudioContext(1,1,24000);
+    const decoded=await decoder.decodeAudioData(await blob.arrayBuffer());
+    if(decoded.duration>20.01)throw Error('Choose a clip between 6 and 20 seconds.');
+    const samples=decoded.getChannelData(0);
+    const pcm=Int16Array.from(samples,x=>Math.round(Math.min(1,Math.max(-1,x))*32767));
+    msg('Creating your preview on this computer…');
+    const response=await api('preview',pcm,{'X-Speaker-Consent':'yes','Content-Type':'application/octet-stream'});
+    take=response.headers.get('X-Take');$('#preview').src=URL.createObjectURL(await response.blob());
+    $('#generated').hidden=$('#save').hidden=false;msg('Listen to the preview before saving.');
+  }catch(e){msg(e.message)}
+  finally{working=false;$('#retry').disabled=false;controls()}
+}
+$('#importBtn').onclick=()=>$('#file').click();
+$('#file').onchange=()=>{if($('#file').files[0])review($('#file').files[0])};
+function release(){
+  clearTimeout(limit);cancelAnimationFrame(frame);stream?.getTracks().forEach(t=>t.stop());ctx?.close();ctx=null;rec=null;
+  $('#record').textContent='●  Start recording';rest();working=false;controls();
+}
+window.addEventListener('pagehide',()=>{release();reset()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&rec?.state==='recording')rec.stop()});
+$('#record').onclick=async()=>{
+  if(rec){if(rec.state==='recording')rec.stop();return}
+  working=true;controls();msg('Allow microphone access in your browser.');
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true}});
+    ctx=new AudioContext();const meter=ctx.createAnalyser();meter.fftSize=256;
+    ctx.createMediaStreamSource(stream).connect(meter);const levels=new Uint8Array(meter.frequencyBinCount);
+    rec=new MediaRecorder(stream);const chunks=[];
+    rec.ondataavailable=e=>chunks.push(e.data);
+    rec.onstop=()=>{if(!rec)return;const blob=new Blob(chunks,{type:chunks[0]?.type||'audio/webm'});release();review(blob)};
+    rec.start();limit=setTimeout(()=>{if(rec?.state==="recording")rec.stop()},18000);start=performance.now();working=false;controls();$('#record').textContent='■  Stop recording';
+    msg('Read naturally. Stop when finished, or recording ends at 18 seconds.');
+    function draw(){
+      const seconds=Math.floor((performance.now()-start)/1000);$('#clock').textContent='0:'+String(seconds).padStart(2,'0');
+      meter.getByteFrequencyData(levels);bars.forEach((b,i)=>b.style.height=(3+levels[i]/5)+'px');
+      if(seconds>=18){if(rec.state==='recording')rec.stop();return}
+      frame=requestAnimationFrame(draw)
+    }draw()
+  }catch(e){release();msg('Microphone unavailable. Allow microphone access or choose an audio file.')}
+};
+api('status').then(r=>r.json()).then(status).catch(e=>msg(e.message));
+</script></html>

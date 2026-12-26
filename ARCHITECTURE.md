@@ -42,3 +42,12 @@ imports neither. It streams text from one configured Ollama chat endpoint,
 accepts up to two active requests and limits message size and history.
 Docker packages only that server and its single-page client. Compose
 adds an internal Ollama service and one model initialization job.
+
+## Voice Studio
+
+voice.studio serves a token-protected loopback recorder. The browser sends
+24 kHz mono samples to a bounded preview endpoint. voice.studio_voice checks
+levels, trims silence, normalizes amplitude and conditions Pocket TTS on a
+single take. Only an explicit save writes a profile. The voice session checks
+the active profile at synthesis and again before playback. Default synthesis
+remains available when a profile is absent or the engine fails.
