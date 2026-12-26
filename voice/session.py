@@ -2,7 +2,7 @@
 
 import json
 import re
-import subprocess
+from voice.interrupt import play_command
 from pathlib import Path
 
 from voice.capture import microphone, utterance
@@ -66,12 +66,22 @@ def spoken_reply(answer: str) -> str:
 def speak(answer: str) -> None:
     from voice import neural
     text = spoken_reply(answer)
+    from config.settings import get_config
+    from voice.multilingual import segments
+    from voice.optional_clone import try_clone
+    if re.search(r"[\u0600-\u06ff]", text):
+        for language, phrase in segments(text):
+            play_command(["espeak-ng", "-v", language, "--stdin"], input=phrase,
+                           text=True, check=True, timeout=90)
+        return
+    if try_clone(text, get_config().voice):
+        return
     try:
         neural.play(text)
         return
     except (ImportError, FileNotFoundError, RuntimeError):
         pass
-    subprocess.run(
+    play_command(
         ["espeak-ng", "-v", "en+f3", "-s", "165", "--stdin"],
         input=text, text=True, check=True, timeout=90,
     )

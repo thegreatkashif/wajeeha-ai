@@ -18,7 +18,7 @@ class Reply:
         self.console.print(Text(token), end="", soft_wrap=True)
         self.text += token
         if self.speak and not self.playback and len(self.text) < 300:
-            sentence = re.match(r"^([^\n`\[\]<>:/]{4,}?[.!?])\s+\S", self.text.strip())
+            sentence = re.match(r"^([^\n`\[\]<>:/]{4,}?[.!?۔؟])\s+\S", self.text.strip())
             if sentence:
                 self.first = sentence[1]
                 self.playback = asyncio.create_task(asyncio.to_thread(self.speak, self.first))

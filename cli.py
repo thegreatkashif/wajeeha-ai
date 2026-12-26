@@ -165,7 +165,9 @@ def talk(
     speech_model: Path = Path("data/vosk-model-small-en-us-0.15"),
     seconds: int = typer.Option(6, min=1, max=30),
     mute: bool = False,
+    barge_in: bool = typer.Option(False, "--barge-in", help="Headphones only. Listen during streamed replies."),
     chat_only: bool = typer.Option(False, "--chat", help="Start in silent text chat."),
+    language: str = typer.Option("en", "--language", help="en, ur or auto"),
     pause_ms: int = typer.Option(380, min=200, max=2000, help="Silence before ending a turn."),
     wake: bool = typer.Option(False, "--wake", help="Listen locally for Hey Wajeeha until Ctrl+C."),
 ) -> None:
@@ -183,13 +185,20 @@ def talk(
         brain = await _build_orchestrator(config, confirm_plan=_confirm)
         listener = detector = None
         warmed = False
+        pending = ""
         mode = "wake" if wake else "chat" if chat_only else "talk"
         if mode == "talk":
             console.print("Enter to record, type a message, /chat for silent chat, /voice for wake mode.")
         elif mode == "chat":
             console.print("Silent chat. Microphone off. Type /voice to resume voice or /quit to exit.")
         while True:
-            goal = ""
+            goal, pending = pending, ""
+            if goal.lower() in {"emergency stop", "shut down wajeeha"}:
+                return
+            if goal.lower() in {"switch to chat", "stop listening", "chat mode"}:
+                goal = ""
+                mode = "chat"
+                console.print("Silent chat. Type /voice to resume.")
             if mode != "wake":
                 try:
                     goal = console.input("you> ").strip()
@@ -209,7 +218,11 @@ def talk(
             if not goal:
                 try:
                     if listener is None:
-                        listener = Listener(speech_model)
+                        if language in {"ur", "auto"}:
+                            from voice.multilingual import WhisperListener
+                            listener = WhisperListener(Path("data/whisper-large-v3"), language)
+                        else:
+                            listener = Listener(speech_model)
                         listener.pause_ms = pause_ms
                     if mode == "wake":
                         from voice.wake import WakeWord
@@ -233,7 +246,8 @@ def talk(
                     continue
                 if goal.lower() in {"/quit", "emergency stop", "shut down wajeeha"}:
                     return
-                if goal.lower().strip().rstrip(".!?") in {
+                if goal.lower().strip().rstrip(".!?۔") in {
+                    "چیٹ موڈ", "چیٹ پر جاؤ", "سننا بند کرو",
                     "/chat", "chat mode", "switch to chat", "switch to chat mode",
                     "switch to text", "switch to text mode", "text mode", "stop listening",
                 }:
@@ -251,19 +265,30 @@ def talk(
                 except (ValueError, OSError) as exc:
                     console.print(Text(str(exc)))
                 continue
-            reply = Reply(console, None if mute or mode == "chat" else read_aloud)
-            answer = None
-            try:
-                answer = await brain.handle_goal(goal, on_token=reply.token)
-            except Exception as exc:
-                console.print(Text(f"Turn failed. Check Ollama and the selected model. {exc}"))
-            try:
-                await reply.finish(answer)
-            except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
-                console.print(Text(f"Playback unavailable. {exc}"))
+            async def respond():
+                reply = Reply(console, None if mute or mode == "chat" else read_aloud)
+                answer = None
+                try:
+                    answer = await brain.handle_goal(goal, on_token=reply.token)
+                except Exception as exc:
+                    console.print(Text(f"Turn failed. Check Ollama and the selected model. {exc}"))
+                try:
+                    await reply.finish(answer)
+                except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+                    console.print(Text(f"Playback unavailable. {exc}"))
+
+            from brain.quick import conversational
+            if barge_in and mode == "wake" and not mute and conversational(goal):
+                from voice.interrupt import run_interruptible
+                console.print("Headphone mode. Listening during reply.")
+                pending = await run_interruptible(respond(), listener, seconds)
+            else:
+                await respond()
 
     # A blocking microphone read cannot observe asyncio task cancellation.
     # Let Ctrl+C interrupt it immediately, so the recorder closes in finally.
+    if language not in {"en","ur","auto"}:
+        raise typer.BadParameter("Choose en, ur or auto.")
     if wake and chat_only:
         raise typer.BadParameter("Choose --wake or --chat.")
     def interrupt(signum, frame):
@@ -321,9 +346,9 @@ def speak(text: str, out: str = "output.wav") -> None:
     python cli.py speak "Good morning, lights are on in the living room."
     """
     config = get_config()
-    if not config.voice.enabled:
+    if not config.voice.enabled or not config.voice.speaker_consented:
         console.print(
-            "[yellow]Voice is disabled — set voice.enabled: true in "
+            "[yellow]Consent and voice activation required in "
             "config.yaml and add reference clips first.[/yellow]"
         )
         raise typer.Exit(1)

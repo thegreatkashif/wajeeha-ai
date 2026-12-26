@@ -79,6 +79,8 @@ class HomeAgentConfig(BaseModel):
 
 
 class VoiceConfig(BaseModel):
+    speaker_consented: bool = False
+    clone_timeout: float = Field(default=4.0, gt=0, le=120)
     enabled: bool = False
     reference_samples_dir: str = "./voice_samples"
     model: str = "xtts_v2"
