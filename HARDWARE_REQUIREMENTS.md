@@ -1,0 +1,23 @@
+# Hardware planning
+
+Estimates for individual modules on Linux. CPU figures are cores, RAM and
+VRAM are GiB, disk is approximate GB. Rows are incremental except the model.
+Concurrent models and larger contexts need extra memory. Targets are planning
+estimates, not guarantees. Future modules are included for sizing only.
+
+| Module | Minimum CPU / RAM / VRAM | Recommended CPU / RAM / VRAM | Disk | Latency or fallback |
+|---|---|---|---|---|
+| CLI, SQLite, reminders, habits, budgets | 1 / 1 / 0 | 2 / 2 / 0 | 0.2 + data | milliseconds locally |
+| Qwen 3.5 9B Q4 | 4 / 12 / 0 | 8 / 24 / 12 | 5.63 weights | CPU seconds, local shortcuts without inference |
+| Optional routing model | 2 / 4 / 0 | 4 / 8 / 4 | 1–4 | additional cold load |
+| Wake, VAD, Vosk | 2 / 1 / 0 | 4 / 2 / 0 | 0.3 | 380 ms pause plus decoding, text fallback |
+| Kokoro | 2 / 1 / 0 | 4 / 2 / 0 | 0.5 | cached clips or seconds on CPU, eSpeak fallback |
+| XTTS, Whisper | 4 / 8 / 0 | 8 / 16 / 8 | 3–10 | seconds on CPU, prefer Kokoro and Vosk |
+| Embeddings, hybrid document search | 2 / 4 / 0 | 8 / 8 / 4 | 1 + index | initial indexing minutes |
+| Shell sandbox, tests | 1 / 1 / 0 | 4 / 4 / 0 | workspace dependent | bounded by timeout |
+| Audit, backups | 1 / 1 / 0 | 2 / 4 / 0 | allow twice data per snapshot | size dependent |
+| Home Assistant, MQTT | 2 / 2 / 0 | 4 / 4 / 0 | 4 | network dependent |
+| Mail, calendar, mobile, alerts | 1 / 1 / 0 | 2 / 2 / 0 | 1 + cache | remote sync seconds |
+| Browser, desktop, research | 2 / 2 / 0 | 4 / 8 / 0 | 2 | page dependent |
+| Vision, camera, OCR | 4 / 8 / 0 | 8 / 24 / 12 | 1–10 | OCR or dedicated vision model required |
+| Dashboard, tray, workflows, diagnostics | 1 / 1 / 0 | 4 / 4 / 0 | 0.5 + logs | local UI, model costs separate |
