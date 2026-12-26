@@ -16,6 +16,10 @@ CREATE TABLE IF NOT EXISTS facts (
     updated_at TEXT NOT NULL,
     UNIQUE(category, key)
 );
+CREATE TABLE IF NOT EXISTS metadata (
+    fact INTEGER PRIMARY KEY REFERENCES facts(id) ON DELETE CASCADE,
+    source TEXT DEFAULT 'local', confidence REAL DEFAULT 1.0, pinned INTEGER DEFAULT 0
+);
 CREATE INDEX IF NOT EXISTS idx_facts_category ON facts(category);
 """
 
@@ -33,6 +37,7 @@ class LongTermMemory:
         self._db_path = db_path
         Path(db_path).parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(db_path)
+        self._conn.execute("PRAGMA foreign_keys=ON")
         self._conn.executescript(_SCHEMA)
         self._conn.commit()
 
@@ -73,6 +78,27 @@ class LongTermMemory:
         )
         self._conn.commit()
         return cur.rowcount > 0
+
+    def delete_current(self, fact: LongTermFact) -> bool:
+        with self._conn:
+            result = self._conn.execute(
+                "DELETE FROM facts WHERE id=? AND updated_at=? AND value=?",
+                (fact.id, fact.updated_at.isoformat(), fact.value),
+            )
+            return result.rowcount == 1
+
+    def pin(self, fact, value):
+        with self._conn:
+            self._conn.execute(
+                "INSERT INTO metadata(fact,pinned) VALUES(?,?) ON CONFLICT(fact) DO UPDATE SET pinned=excluded.pinned",
+                (fact, value),
+            )
+
+    def metadata(self, fact):
+        row = self._conn.execute(
+            "SELECT source,confidence,pinned FROM metadata WHERE fact=?", (fact,)
+        ).fetchone()
+        return dict(zip(("source", "confidence", "pinned"), row or ("local", 1.0, 0)))
 
     def all(self) -> list[LongTermFact]:
         rows = self._conn.execute(

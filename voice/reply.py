@@ -14,11 +14,13 @@ class Reply:
 
     def token(self, token):
         if not self.text:
+            from brain.diagnostics import mark
+            mark("first token")
             self.console.print(Text("wajeeha> ", style="bold magenta"), end="")
         self.console.print(Text(token), end="", soft_wrap=True)
         self.text += token
         if self.speak and not self.playback and len(self.text) < 300:
-            sentence = re.match(r"^([^\n`\[\]<>:/]{4,}?[.!?])\s+\S", self.text.strip())
+            sentence = re.match(r"^([^\n`\[\]<>:/]{4,}?[.!?۔؟])\s+\S", self.text.strip())
             if sentence:
                 self.first = sentence[1]
                 self.playback = asyncio.create_task(asyncio.to_thread(self.speak, self.first))

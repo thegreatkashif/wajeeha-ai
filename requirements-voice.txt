@@ -5,3 +5,5 @@ numpy>=1.26
 sherpa-onnx==2.0.4
 num2words>=0.5.14
 webrtcvad-wheels>=2.0.14
+
+-r requirements-computer.txt

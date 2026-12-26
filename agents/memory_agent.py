@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from typing import Awaitable, Callable
 from agents.base_agent import BaseAgent
 from memory.long_term import LongTermMemory
 
@@ -16,9 +17,7 @@ def _parse_parts(instruction: str, n: int) -> list[str] | None:
     if "|" in text:
         # The third field is free-form data, not another delimiter-separated key.
         # Recall and forget still require exactly two fields.
-        parts = [
-            p.strip() for p in (text.split("|", 2) if n == 3 else text.split("|"))
-        ]
+        parts = [p.strip() for p in (text.split("|", 2) if n == 3 else text.split("|"))]
     elif "." in text and text.count(".") == n - 1:
         parts = [p.strip() for p in text.split(".")]
     elif n == 2 and len(text.split()) == 2:
@@ -37,11 +36,18 @@ class MemoryAgent(BaseAgent):
     name = "memory"
     description = "Remembers and recalls durable facts (devices, servers, preferences, projects)."
 
-    def __init__(self, long_term: LongTermMemory) -> None:
+    def __init__(
+        self, long_term: LongTermMemory, confirm_fn: Callable[[str], Awaitable[bool]] | None = None
+    ) -> None:
+        self._confirm = confirm_fn
         self._long_term = long_term
         super().__init__()
 
     def register_tools(self) -> None:
+        self.add_tool(
+            "search_facts", "Search category, key or value by substring.", self.search_facts
+        )
+        self.add_tool("pin", "category | key | yes or no", self.pin, True)
         self.add_tool(
             "remember_fact",
             "Save a fact. Instruction: '<category> | <key> | <value>', "
@@ -65,6 +71,34 @@ class MemoryAgent(BaseAgent):
             self.forget_fact,
             destructive=True,
         )
+
+    async def search_facts(self, instruction: str) -> str:
+        query = instruction.strip().casefold()
+        matches = []
+        for fact in self._long_term.all():
+            if query not in f"{fact.category} {fact.key} {fact.value}".casefold():
+                continue
+            meta = self._long_term.metadata(fact.id)
+            matches.append(
+                (
+                    meta["pinned"],
+                    f"{fact.category}.{fact.key} = {fact.value} ({fact.updated_at.isoformat()}, {meta['source']}, confidence {meta['confidence']})",
+                )
+            )
+        return (
+            "\n".join(row for _, row in sorted(matches, key=lambda row: -row[0])[:30])
+            or "No matching facts."
+        )
+
+    async def pin(self, instruction: str) -> str:
+        parts = _parse_parts(instruction, 3)
+        if not parts or parts[2] not in {"yes", "no"}:
+            raise ValueError("Expected category | key | yes or no")
+        fact = self._long_term.get(parts[0], parts[1])
+        if fact is None:
+            return "No such fact stored."
+        self._long_term.pin(fact.id, parts[2] == "yes")
+        return "Pin updated."
 
     async def remember_fact(self, instruction: str) -> str:
         parts = _parse_parts(instruction, 3)
@@ -94,5 +128,15 @@ class MemoryAgent(BaseAgent):
         if parts is None:
             return "forget_fact expects '<category> | <key>'"
         category, key = parts
-        deleted = self._long_term.delete(category, key)
-        return "Forgotten." if deleted else "No such fact was stored."
+        fact = self._long_term.get(category, key)
+        if fact is None:
+            return "No such fact was stored."
+        if not self._confirm or not await self._confirm(
+            f"Forget {category!r}.{key!r} = {fact.value!r}?"
+        ):
+            return "Deletion cancelled."
+        return (
+            "Forgotten."
+            if self._long_term.delete_current(fact)
+            else "Deletion cancelled. Fact changed."
+        )

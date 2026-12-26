@@ -1,0 +1,42 @@
+# Hardware planning
+
+Estimates for individual modules on Linux. CPU figures are cores, RAM and
+VRAM are GiB, disk is approximate GB. Rows are incremental except the model.
+Concurrent models and larger contexts need extra memory. Targets are planning
+estimates, not guarantees. Future modules are included for sizing only.
+
+| Module | Minimum CPU / RAM / VRAM | Recommended CPU / RAM / VRAM | Disk | Latency or fallback |
+|---|---|---|---|---|
+| CLI, SQLite, reminders, habits, budgets | 1 / 1 / 0 | 2 / 2 / 0 | 0.2 + data | milliseconds locally |
+| Qwen 3.5 9B Q4 | 4 / 12 / 0 | 8 / 24 / 12 | 5.63 weights | CPU seconds, local shortcuts without inference |
+| Optional routing model | 2 / 4 / 0 | 4 / 8 / 4 | 1–4 | additional cold load |
+| Wake, VAD, Vosk | 2 / 1 / 0 | 4 / 2 / 0 | 0.3 | 380 ms pause plus decoding, text fallback |
+| Kokoro | 2 / 1 / 0 | 4 / 2 / 0 | 0.5 | cached clips or seconds on CPU, eSpeak fallback |
+| XTTS, Whisper | 4 / 8 / 0 | 8 / 16 / 8 | 3–10 | seconds on CPU, prefer Kokoro and Vosk |
+| Embeddings, hybrid document search | 2 / 4 / 0 | 8 / 8 / 4 | 1 + index | initial indexing minutes |
+| Shell sandbox, tests | 1 / 1 / 0 | 4 / 4 / 0 | workspace dependent | bounded by timeout |
+| Audit, backups | 1 / 1 / 0 | 2 / 4 / 0 | allow twice data per snapshot | size dependent |
+| Home Assistant, MQTT | 2 / 2 / 0 | 4 / 4 / 0 | 4 | network dependent |
+| Mail, calendar, mobile, alerts | 1 / 1 / 0 | 2 / 2 / 0 | 1 + cache | remote sync seconds |
+| Browser, desktop, research | 2 / 2 / 0 | 4 / 8 / 0 | 2 | page dependent |
+| Vision, camera, OCR | 4 / 8 / 0 | 8 / 24 / 12 | 1–10 | OCR or dedicated vision model required |
+| Dashboard, tray, workflows, diagnostics | 1 / 1 / 0 | 4 / 4 / 0 | 0.5 + logs | local UI, model costs separate |
+
+## Computer control
+
+For native window control use KDE Plasma on Wayland with KWin and the KDE
+portal backend. The optional tray needs Konsole and system PySide6. Browser
+automation requires sandboxed Chromium and Playwright. Each open tab consumes
+additional memory alongside Ollama and speech recognition. Close unused tabs
+on memory-constrained systems. No GPU is required for desktop actions.
+
+## Shared chat estimates
+
+| Module | Minimum setup | Recommended |
+|---|---|---|
+| Client | Modern browser with streaming fetch | Current mobile or desktop browser on trusted Wi-Fi |
+| Chat service | Python 3.12 and aiohttp or Docker with Compose v2 | Linux container, dedicated LAN IP |
+| Qwen 9B inference | CPU, about 5.6 GB for weights plus runtime and context | 16 GB or more system RAM, 12 GB free disk, optional GPU |
+| Desktop automation | Native KDE Wayland and portal | KDE with system Chromium and Konsole |
+
+Compose runs CPU inference by default. It stores its own copy of the model.

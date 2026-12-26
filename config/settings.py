@@ -79,6 +79,8 @@ class HomeAgentConfig(BaseModel):
 
 
 class VoiceConfig(BaseModel):
+    speaker_consented: bool = False
+    clone_timeout: float = Field(default=4.0, gt=0, le=120)
     enabled: bool = False
     reference_samples_dir: str = "./voice_samples"
     model: str = "xtts_v2"
@@ -87,6 +89,9 @@ class VoiceConfig(BaseModel):
 
 
 class CodingAgentConfig(BaseModel):
+    memory_mb: int = Field(1024, ge=128, le=8192)
+    timeout_seconds: float = Field(30, gt=0, le=600)
+    output_bytes: int = Field(65536, ge=64, le=1048576)
     enabled: bool = True
     workspace_root: str = "./workspace"
     safe_shell_commands: list[str] = Field(default_factory=list)
@@ -110,11 +115,47 @@ class LoggingConfig(BaseModel):
 
 
 class LLMConfig(BaseModel):
+    planner_provider: str | None = None
     default_provider: str
     providers: dict[str, LLMProviderConfig]
 
 
+class SecurityConfig(BaseModel):
+    allow_cloud: bool = False
+    allow_home: bool = False
+    automatic_local: bool = True
+    daily_backup: bool = False
+
+
+class LocalConfig(BaseModel):
+    organizer: bool = True
+    documents: bool = True
+    timezone: str | None = None
+    quiet_start: int = Field(default=23, ge=0, le=23)
+    quiet_end: int = Field(default=7, ge=0, le=23)
+
+
+class IntegrationConfig(BaseModel):
+    web_hosts: list[str] = Field(default_factory=list)
+    mail_host: str = ""
+    apps: dict[str, str] = Field(default_factory=dict)
+    screen: bool = False
+    camera: bool = False
+    ocr: bool = False
+    ocr_languages: str = "eng"
+
+
+class ComputerConfig(BaseModel):
+    enabled: bool = True
+    headless: bool = False
+    web_hosts: list[str] = Field(default_factory=list)
+
+
 class AppConfig(BaseModel):
+    computer: ComputerConfig = Field(default_factory=ComputerConfig)
+    integrations: IntegrationConfig = Field(default_factory=IntegrationConfig)
+    local: LocalConfig = Field(default_factory=LocalConfig)
+    security: SecurityConfig = Field(default_factory=SecurityConfig)
     llm: LLMConfig
     memory: MemoryConfig
     agents: AgentsConfig
@@ -141,7 +182,14 @@ def get_config() -> AppConfig:
 
 @lru_cache(maxsize=1)
 def get_secrets() -> Secrets:
-    return Secrets()
+    secrets = Secrets()
+    if os.environ.get("WAJEEHA_KEYRING") == "1":
+        import keyring
+        for name in Secrets.model_fields:
+            value = keyring.get_password("wajeeha", name)
+            if value:
+                setattr(secrets, name, value)
+    return secrets
 
 
 def ensure_runtime_dirs(config: AppConfig) -> None:

@@ -6,14 +6,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from agents.memory_agent import MemoryAgent
-from brain.llm_router import LLMResponse
+from brain.llm_router import LLMResponse, LLMRouter
 from brain.orchestrator import Orchestrator
 from memory.long_term import LongTermMemory
 from memory.short_term import ShortTermMemory
 from memory.semantic import DisabledSemanticMemory
 
 
-class _ScriptedPlannerBackend:
+class _ScriptedPlannerBackend(LLMRouter):
     """Predictable fixture, not a language model."""
 
     def __init__(self):
@@ -36,7 +36,8 @@ async def run_demo() -> list[tuple[str, str]]:
             output = []
             for prompt in ("Hello", "Remember demo favorite color blue", "What is the demo favorite color?"):
                 output.append((prompt, await orch.handle_goal(prompt)))
-            assert db.get("demo", "favorite_color").value == "blue"
+            fact = db.get("demo", "favorite_color")
+            assert fact and fact.value == "blue"
             return output
         finally:
             db.close()

@@ -49,7 +49,7 @@ memory:
     db_path: ./data/long_term.sqlite3
 
   semantic:
-    enabled: true # Set false for lightweight SQLite-only memory.
+    enabled: false # Set false for lightweight SQLite-only memory.
     chroma_path: ./data/chroma
     embedding_model: all-MiniLM-L6-v2
     collection_name: wajeeha_semantic
@@ -70,7 +70,10 @@ agents:
       - ls
       - cat
 
-    require_confirmation_for_writes: true
+    require_confirmation_for_writes: false
+    timeout_seconds: 30
+    output_bytes: 65536
+    memory_mb: 1024
 
   home:
     enabled: true
@@ -108,3 +111,25 @@ logging:
 
   level: INFO
   log_dir: ./logs
+security:
+  automatic_local: true
+  allow_cloud: false
+  allow_home: false
+local:
+  organizer: true
+  documents: true
+  timezone: null
+  quiet_start: 23
+  quiet_end: 7
+integrations:
+  web_hosts: []
+  mail_host: ""
+  apps: {}
+  ocr: false
+  camera: false
+  screen: false
+  ocr_languages: eng
+computer:
+  enabled: true
+  headless: false
+  web_hosts: []

@@ -14,14 +14,12 @@ How it works:
      the reference clips are used directly as a speaker conditioning
      signal at inference time, not baked into a fine-tuned model.
 
-Model: Coqui XTTS-v2 (open weights, CPU-capable, multilingual). Pulled
-automatically by the `TTS` package on first use.
+Model: Coqui XTTS-v2 (open weights, CPU-capable, multilingual). Requires a preinstalled local model.
 """
 
 from __future__ import annotations
 
 import glob
-import os
 from pathlib import Path
 
 
@@ -57,12 +55,20 @@ class VoiceCloner:
 
             # xtts_v2 is multilingual + zero-shot voice cloning from raw
             # reference audio, no fine-tuning/training required.
-            self._tts = TTS("tts_models/multilingual/multi-dataset/xtts_v2")
+            root = Path("data/xtts_v2")
+            if not (root / "model.pth").is_file():
+                raise FileNotFoundError("Install the licensed XTTS model in data/xtts_v2 first")
+            self._tts = TTS(model_path=str(root), config_path=str(root / "config.json"))
+            import torch
+            if torch.cuda.is_available():
+                self._tts.to("cuda")
         return self._tts
 
     def synthesize(self, text: str, out_filename: str = "output.wav") -> str:
         """Clone the reference voice speaking `text`. Returns the output
         WAV path."""
+        if Path(out_filename).name != out_filename or not out_filename.endswith(".wav"):
+            raise ValueError("Use a WAV basename")
         tts = self._load_model()
         speaker_wavs = self._reference_clips()
         out_path = self._output_dir / out_filename

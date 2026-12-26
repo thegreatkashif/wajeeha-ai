@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wajeeha · Local console</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3ef;color:#142f29;font:16px/1.5 system-ui}main{max-width:1120px;margin:auto;padding:3vw}header,form,nav{display:flex;align-items:center;gap:10px}header{justify-content:space-between;margin-bottom:24px}h1{font:500 42px Georgia;margin:0}h2{font-size:17px;margin:0 0 16px}small{color:#526c64;letter-spacing:.04em}button,input,textarea{font:inherit;border-radius:10px;padding:11px 16px;border:1px solid #c4d1cb}button{cursor:pointer;background:#145747;color:white;border:0}button:hover{filter:brightness(1.12)}#halt,.deny{background:#942f31}input,textarea{min-width:0;width:100%;background:white;color:inherit}article{background:white;border-radius:18px;padding:24px;margin-bottom:16px;border:1px solid #dce5df}section{display:grid;grid-template-columns:1.75fr 1fr;gap:18px}section>*{min-width:0}#thread{height:51vh;overflow:auto}p,pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 14px}p{padding:12px 16px;border-radius:14px;background:#f1f5f2}p.me{background:#dcf2e9;margin-left:15%}pre{font:14px/1.55 monospace;max-height:34vh;overflow:auto}#state{font-size:14px;margin-top:8px}#pending:empty{display:none}#pending{border:2px solid #be7937}#facts{margin-top:16px}label{display:block;margin:12px 0}button{white-space:nowrap}@media(max-width:740px){section{display:block}main{padding:16px}h1{font-size:33px}article{padding:16px}#thread{height:38vh}}
+</style>
+<main>
+<header><div><small>PERSONAL ASSISTANT</small><h1>Wajeeha</h1></div><button id="halt">Stop sessions</button></header>
+<article id="pending"></article>
+<section><div><article><h2>Conversation</h2><div id="thread"><p>What would you like to work on?</p></div>
+<form id="chat"><input id="msg" required autocomplete="off" aria-label="Message" placeholder="Ask Wajeeha…"><button>Send</button></form>
+<div id="state" role="status">Connecting…</div></article></div>
+<div><article><h2>Local activity</h2><pre id="metrics"></pre><small>RECENT ACTIONS</small><pre id="events"></pre></article>
+<article><h2>Saved memories</h2><button id="load">Show memories</button><div id="facts"></div></article></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id),key=location.hash.slice(1)||sessionStorage.getItem('token')
+if(key)sessionStorage.setItem('token',key)
+history.replaceState(null,'','/')
+async function api(path,data){
+let r=await fetch('/'+path,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(data)})
+if(!r.ok)throw Error(r.status===401?'Open the private URL printed in your terminal.':r.status===409?'Busy or changed. Refresh and try again.':'Request failed.')
+return r.json()}
+function node(tag,text,parent){let n=document.createElement(tag);n.textContent=text;parent.append(n);return n}
+function say(text,me=false){let p=node('p',text,$('thread'));if(me)p.className='me';$('thread').scrollTop=$('thread').scrollHeight}
+function run(fn){return async e=>{try{await fn(e)}catch(err){$('state').textContent=err.message}}}
+$('chat').onsubmit=run(async e=>{e.preventDefault();let text=$('msg').value;$('msg').value='';say(text,true);say((await api('chat',{text})).result)})
+$('halt').onclick=run(async()=>say((await api('stop',{})).result))
+$('load').onclick=run(async()=>{let el=$('facts');if(el.childNodes.length){el.replaceChildren();$('load').textContent='Show memories';return}
+$('load').textContent='Hide memories';let list=(await api('facts',{})).facts;if(!list.length)node('p','No saved facts yet.',el)
+for(let f of list){let box=node('label',f.category+' / '+f.key,el);let field=node('textarea','',box);field.value=f.value
+let save=node('button','Save',box);save.onclick=run(async()=>{await api('edit',{id:f.id,value:field.value,version:f.updated_at});save.textContent='Saved';save.disabled=true})}})
+let last=''
+const poll=run(async()=>{let s=await api('status');$('state').textContent=s.busy?'Working…':'Connected locally'
+$('metrics').textContent=s.voice+' voice sessions · '+s.backups+' backups';$('events').textContent=s.audit.map(x=>x.join('  ')).join('\n')||'No actions yet'
+if(last===JSON.stringify(s.pending))return;last=JSON.stringify(s.pending);let panel=$('pending');panel.replaceChildren()
+for(let [id,text] of s.pending){node('h2','Review action',panel);node('pre',text,panel);let nav=node('nav','',panel)
+for(let allow of [false,true]){let btn=node('button',allow?'Approve':'Decline',nav);if(!allow)btn.className='deny';btn.onclick=run(async()=>await api('decision',{id,allow}))}}})
+poll();setInterval(poll,1500)
+</script></html>

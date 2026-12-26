@@ -164,14 +164,14 @@ class OllamaProvider(LLMProvider):
         limit = self._default_max_tokens if max_tokens is None else max_tokens
         if limit <= 0:
             raise ValueError("max_tokens must be positive")
-        options = {"keep_alive": "15m", "options": {"num_predict": limit}}
+        options: dict = {"keep_alive": "15m", "options": {"num_predict": limit}}
         if self._model.startswith(("qwen3:", "qwen3.5:")) or "huihui-qwen3.5-9b-abliterated" in self._model:
             options["think"] = False
         return options
 
     async def stream_reply(self, goal, history):
         messages = [{"role": "system", "content": (
-            "You are Wajeeha. Lead with a short, direct answer in 3 to 8 words. "
+            "You are Wajeeha. Match English or Urdu to the user. Lead with a short, direct answer in 3 to 8 words. "
             "Use one more sentence if needed, "
             "unless asked for detail. No tools or live data. Never claim actions."
         )}]
@@ -218,6 +218,11 @@ class LLMRouter:
         if cfg is None:
             raise ValueError(f"No LLM provider configured under llm.providers.{name}")
 
+        if not self._config.security.allow_cloud:
+            from urllib.parse import urlsplit
+            url = urlsplit(cfg.base_url or "http://localhost:11434")
+            if name != "ollama" or url.hostname not in {"127.0.0.1", "::1", "localhost"} or "cloud" in cfg.model.lower():
+                raise PermissionError("Network provider disabled in security settings")
         if name == "anthropic":
             if not self._secrets.anthropic_api_key:
                 raise RuntimeError("ANTHROPIC_API_KEY is not set in .env")
@@ -256,4 +261,7 @@ class LLMRouter:
         system: str | None = None,
         max_tokens: int | None = None,
     ) -> LLMResponse:
+        from brain.planner import PLANNER_SYSTEM_PROMPT
+        if system == PLANNER_SYSTEM_PROMPT and provider is None:
+            provider = self._config.llm.planner_provider
         return await self.get(provider).complete(messages, system=system, max_tokens=max_tokens)

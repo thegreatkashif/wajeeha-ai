@@ -2,7 +2,7 @@
 import io
 import threading
 import re
-import subprocess
+from voice.interrupt import play_command
 import wave
 from functools import lru_cache
 from pathlib import Path
@@ -104,4 +104,4 @@ def warm_up():
 
 
 def play(text: str) -> None:
-    subprocess.run(["aplay", "-q"], input=audio_for(text), check=True, timeout=120)
+    play_command(["aplay", "-q"], input=audio_for(text), check=True, timeout=120)
