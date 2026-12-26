@@ -145,7 +145,14 @@ class IntegrationConfig(BaseModel):
     ocr_languages: str = "eng"
 
 
+class ComputerConfig(BaseModel):
+    enabled: bool = True
+    headless: bool = False
+    web_hosts: list[str] = Field(default_factory=list)
+
+
 class AppConfig(BaseModel):
+    computer: ComputerConfig = Field(default_factory=ComputerConfig)
     integrations: IntegrationConfig = Field(default_factory=IntegrationConfig)
     local: LocalConfig = Field(default_factory=LocalConfig)
     security: SecurityConfig = Field(default_factory=SecurityConfig)

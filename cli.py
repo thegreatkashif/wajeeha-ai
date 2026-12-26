@@ -243,6 +243,7 @@ def talk(
     mute: bool = False,
     timings: bool = typer.Option(False, "--timings", help="Show cumulative local stage timings."),
     barge_in: bool = typer.Option(False, "--barge-in", help="Headphones only. Listen during streamed replies."),
+    headless: bool = typer.Option(False, "--headless", help="Use an invisible Chromium window."),
     chat_only: bool = typer.Option(False, "--chat", help="Start in silent text chat."),
     language: str = typer.Option("en", "--language", help="en, ur or auto"),
     pause_ms: int = typer.Option(380, min=200, max=2000, help="Silence before ending a turn."),
@@ -253,13 +254,23 @@ def talk(
     from voice.reply import Reply
 
     async def session():
+        from computer.session import Computer
         config = get_config().model_copy(deep=True)
+        config.computer.headless = headless or config.computer.headless
         config.memory.semantic.enabled = False
         config.logging.level = "WARNING"
         config.llm.default_provider = "ollama"
         if model:
             config.llm.providers["ollama"].model = model
         brain = await _build_orchestrator(config, confirm_plan=_confirm)
+        computer = Computer(_confirm, getattr(brain, "_audit", None), config.computer)
+        try:
+            await dialog(brain, computer)
+        finally:
+            await computer.close()
+
+    async def dialog(brain, computer):
+        console.print("Type /computer for controls, /pause to disable them.")
         listener = detector = None
         warmed = False
         pending = ""
@@ -345,6 +356,24 @@ def talk(
                 console.print(Text(f"Heard: {goal}"))
             elif timings:
                 timer.__init__()
+
+            result = await computer.execute(goal, lambda action: console.print(Text(f"Running {action}", style="cyan")))
+            if result is not None:
+                console.print(Text(result))
+                if not mute and mode != "chat":
+                    if "Stopped at " in result or "Cancelled." in result:
+                        summary = "I stopped. Check the terminal for details."
+                    elif result.startswith(("Launched ", "Requested ", "Audio set", "Computer controls", "Desktop ")):
+                        summary = result.splitlines()[0]
+                    elif goal.casefold() in {"read the page", "browser read", "read this page"}:
+                        summary = result[:500]
+                    else:
+                        summary = "Done. The details are on screen."
+                    try:
+                        await asyncio.to_thread(read_aloud, summary)
+                    except (OSError, RuntimeError, subprocess.SubprocessError):
+                        console.print("Playback unavailable.")
+                continue
 
             if goal.lower() in {"/undo", "undo last change"}:
                 try:
