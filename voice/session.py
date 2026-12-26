@@ -53,6 +53,8 @@ def spoken_reply(answer: str) -> str:
     if "FAILED" in answer:
         return "A step failed. Check the terminal for details."
     if answer.startswith("["):
+        if answer.startswith("[organizer.add] Saved "):
+            return answer.split("] ",1)[1].replace("#","number ")
         if answer.startswith("[memory.remember_fact] Remembered:"):
             return "Got it. I'll remember that."
         if answer == "[memory.forget_fact] Forgotten.":

@@ -5,6 +5,7 @@ from typing import Awaitable, Callable
 
 from agents.base_agent import BaseAgent
 from brain.llm_router import LLMRouter
+from brain.local_plan import local_plan
 from brain.planner import Plan, Planner
 from brain.audit import Audit
 from brain.undo import Undo
@@ -97,7 +98,8 @@ class Orchestrator:
 
         history = self._short_term.as_llm_messages(limit=6)
 
-        if on_token and conversational(goal):
+        direct = local_plan(goal, self._agents)
+        if not direct and on_token and conversational(goal):
             provider = self._llm.get()
             if hasattr(provider, "stream_reply"):
                 parts = []
@@ -112,7 +114,7 @@ class Orchestrator:
                 return answer
 
         memory_context = self._gather_memory_context(goal)
-        plan = await self._planner.create_plan(
+        plan = direct or await self._planner.create_plan(
             goal=goal,
             available_tools_description=self._describe_all_tools(),
             memory_context=memory_context,
@@ -139,7 +141,7 @@ class Orchestrator:
         sensitive = any(self.registry.tier(s.agent,s.tool) == Tier.HIGH_RISK for s in plan.steps)
         tainted = bool(memory_context) or any("[untrusted tool result]" in t["content"] for t in history)
         mutating = any(self.registry.tier(s.agent,s.tool) != Tier.READ_ONLY for s in plan.steps)
-        if self._confirm_plan and (not self._automatic_local or sensitive or (tainted and mutating)):
+        if self._confirm_plan and (not self._automatic_local or sensitive or (not direct and tainted and mutating)):
             preview = "\n".join(f"{s.agent}.{s.tool} {s.instruction!r}" for s in plan.steps)
             if not await self._confirm_plan(f"Run these steps?\n{preview}"):
                 if self._audit:

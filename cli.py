@@ -25,6 +25,8 @@ from memory.long_term import LongTermMemory
 from memory.semantic import DisabledSemanticMemory, SemanticMemory
 from memory.short_term import ShortTermMemory
 from agents.memory_agent import MemoryAgent
+from agents.organizer import Organizer
+from agents.documents import Documents
 
 app = typer.Typer(add_completion=False)
 console = Console()
@@ -79,6 +81,12 @@ async def _build_orchestrator(
     
     agents.append(MemoryAgent(long_term, confirm_fn=approve))
 
+    storage = Path(config.memory.long_term.db_path).parent
+    if config.local.organizer:
+        agents.append(Organizer(storage / "organizer.sqlite3",config.local.timezone))
+    if config.local.documents:
+        agents.append(Documents(Path(config.agents.coding.workspace_root),storage / "documents.sqlite3"))
+
     if config.agents.coding.enabled:
         agents.append(
             CodingAgent(
@@ -120,6 +128,28 @@ async def _build_orchestrator(
         max_retries_per_step=config.planner.max_retries_per_step,
         max_plan_steps=config.planner.max_plan_steps,
     )
+
+
+@app.command()
+def reminders(once: bool = False):
+    """Run local notification delivery. Use --once for a periodic systemd job."""
+    import time
+    from datetime import datetime
+    cfg = get_config()
+    if not cfg.local.organizer:
+        raise typer.Exit(1)
+    store=Organizer(Path(cfg.memory.long_term.db_path).parent/"organizer.sqlite3",cfg.local.timezone)
+    while True:
+        hour=datetime.now(store.zone).hour
+        start,end=cfg.local.quiet_start,cfg.local.quiet_end
+        quiet=start<=hour<end if start<=end else hour>=start or hour<end
+        if not quiet:
+            for item in store.due(time.time()):
+                subprocess.run(["notify-send","--","Wajeeha",item["label"]],check=True,timeout=5)
+                store.delivered(item,time.time())
+        if once:
+            return
+        time.sleep(30)
 
 
 @app.command()

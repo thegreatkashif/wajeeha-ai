@@ -127,7 +127,16 @@ class SecurityConfig(BaseModel):
     daily_backup: bool = False
 
 
+class LocalConfig(BaseModel):
+    organizer: bool = True
+    documents: bool = True
+    timezone: str | None = None
+    quiet_start: int = Field(default=23, ge=0, le=23)
+    quiet_end: int = Field(default=7, ge=0, le=23)
+
+
 class AppConfig(BaseModel):
+    local: LocalConfig = Field(default_factory=LocalConfig)
     security: SecurityConfig = Field(default_factory=SecurityConfig)
     llm: LLMConfig
     memory: MemoryConfig

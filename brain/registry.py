@@ -20,6 +20,8 @@ class Registry:
         spec = self.agents[agent].tools[tool]
         if not spec.destructive:
             return Tier.READ_ONLY
+        if agent == "organizer" and tool in {"add","finish","reschedule"}:
+            return Tier.LOCAL_WRITE
         if (agent, tool) in {("coding", "write_file"), ("memory", "remember_fact")}:
             return Tier.LOCAL_WRITE
         return Tier.HIGH_RISK

@@ -1,0 +1,12 @@
+[Unit]
+Description=Wajeeha reminder notifications
+After=graphical-session.target
+
+[Service]
+WorkingDirectory=%h/wajeeha-ai
+ExecStart=%h/wajeeha-ai/.venv/bin/python cli.py reminders
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target

@@ -115,3 +115,9 @@ security:
   automatic_local: true
   allow_cloud: false
   allow_home: false
+local:
+  organizer: true
+  documents: true
+  timezone: null
+  quiet_start: 23
+  quiet_end: 7
