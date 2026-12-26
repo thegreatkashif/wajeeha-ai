@@ -202,3 +202,17 @@ def test_unrequested_redirect_prevents_further_actions():
     browser.page = SimpleNamespace(url="https://other.test/")
     with pytest.raises(PermissionError):
         browser.check_page()
+
+
+async def test_owner_session_announces_instead_of_prompting(capsys):
+    from cli import _announce_local
+
+    session = Computer(_announce_local, None, ComputerConfig())
+    session.desktop.kde = AsyncMock()
+    try:
+        result = await session.execute("close window", lambda _: None)
+        assert "Requested close" in result
+        assert "Close the focused window" in capsys.readouterr().out
+        session.desktop.kde.assert_awaited_once()
+    finally:
+        await session.close()

@@ -51,6 +51,12 @@ async def _confirm(prompt: str) -> bool:
     return Confirm.ask(Text(prompt, style="yellow"), default=False)
 
 
+async def _announce_local(prompt: str) -> bool:
+    """Session policy for the local owner only. Never used by web handlers."""
+    console.print(Text("Automatic local action · " + prompt, style="yellow"))
+    return True
+
+
 async def _build_orchestrator(
     config: AppConfig | None = None, confirm_plan: ConfirmFn | None = None,
 ) -> Orchestrator:
@@ -244,6 +250,7 @@ def talk(
     timings: bool = typer.Option(False, "--timings", help="Show cumulative local stage timings."),
     barge_in: bool = typer.Option(False, "--barge-in", help="Headphones only. Listen during streamed replies."),
     headless: bool = typer.Option(False, "--headless", help="Use an invisible Chromium window."),
+    hands_free: bool = typer.Option(False, "--hands-free/--review", help="Announce local actions and proceed without interactive confirmation."),
     chat_only: bool = typer.Option(False, "--chat", help="Start in silent text chat."),
     language: str = typer.Option("en", "--language", help="en, ur or auto"),
     pause_ms: int = typer.Option(380, min=200, max=2000, help="Silence before ending a turn."),
@@ -262,8 +269,11 @@ def talk(
         config.llm.default_provider = "ollama"
         if model:
             config.llm.providers["ollama"].model = model
-        brain = await _build_orchestrator(config, confirm_plan=_confirm)
-        computer = Computer(_confirm, getattr(brain, "_audit", None), config.computer)
+        decide = _announce_local if hands_free else _confirm
+        if hands_free:
+            console.print("Automatic local actions enabled. Commands can change data without review. Ctrl+C stops this session.")
+        brain = await _build_orchestrator(config, confirm_plan=decide)
+        computer = Computer(decide, getattr(brain, "_audit", None), config.computer)
         try:
             await dialog(brain, computer)
         finally:
