@@ -6,7 +6,9 @@ from typing import Awaitable, Callable
 from agents.base_agent import BaseAgent
 from brain.llm_router import LLMRouter
 from brain.planner import Plan, Planner
-from brain.registry import Registry
+from brain.audit import Audit
+from brain.undo import Undo
+from brain.registry import Registry, Tier
 from brain.quick import conversational, quick_answer
 from memory.long_term import LongTermMemory
 from memory.semantic import DisabledSemanticMemory, SemanticMemory
@@ -39,7 +41,14 @@ class Orchestrator:
         max_retries_per_step: int = 2,
         max_plan_steps: int = 12,
         confirm_plan: ConfirmFn | None = None,
+        audit: Audit | None = None,
+        automatic_local: bool = False,
+        announce: Callable[[str], None] | None = None,
     ) -> None:
+        self._undo = Undo()
+        self._audit = audit
+        self._automatic_local = automatic_local
+        self._announce = announce
         self._confirm_plan = confirm_plan
         self._llm = llm_router
         self._planner = Planner(llm_router, max_plan_steps=max_plan_steps)
@@ -49,6 +58,12 @@ class Orchestrator:
         self.registry = Registry(agents)
         self._agents = self.registry.agents
         self._max_retries = max_retries_per_step
+
+    async def undo_last(self):
+        result = await self._undo.pop()
+        if self._audit:
+            self._audit.log("undo")
+        return result
 
     def _describe_all_tools(self) -> str:
         return "\n".join(agent.describe_tools() for agent in self._agents.values())
@@ -121,9 +136,14 @@ class Orchestrator:
                 self._short_term.add_assistant(answer)
                 return answer
 
-        if self._confirm_plan:
+        sensitive = any(self.registry.tier(s.agent,s.tool) == Tier.HIGH_RISK for s in plan.steps)
+        tainted = bool(memory_context) or any("[untrusted tool result]" in t["content"] for t in history)
+        mutating = any(self.registry.tier(s.agent,s.tool) != Tier.READ_ONLY for s in plan.steps)
+        if self._confirm_plan and (not self._automatic_local or sensitive or (tainted and mutating)):
             preview = "\n".join(f"{s.agent}.{s.tool} {s.instruction!r}" for s in plan.steps)
             if not await self._confirm_plan(f"Run these steps?\n{preview}"):
+                if self._audit:
+                    self._audit.log("denied")
                 answer = "Cancelled. No steps ran."
                 self._short_term.add_assistant(answer)
                 return answer
@@ -132,8 +152,8 @@ class Orchestrator:
         # A plan is a prediction, not evidence. Report actual tool results
         # rather than letting a pre-execution response claim success.
         final_summary = step_summary
-        self._short_term.add_assistant(final_summary)
-        self._semantic.add(f"Goal: {goal}\nOutcome: {final_summary}", metadata={"kind": "goal_log"})
+        self._short_term.add_assistant("[untrusted tool result] " + final_summary[:1800])
+        self._semantic.add(f"Goal: {goal}", metadata={"kind": "goal_log"})
         return final_summary
 
     async def _execute_plan(self, plan: Plan) -> str:
@@ -141,26 +161,40 @@ class Orchestrator:
         for step in plan.steps:
             agent = self._agents[step.agent]
             spec = agent.tools[step.tool]
+            name = f"{step.agent}.{step.tool}"
+            if self._announce:
+                self._announce(name)
             # Do not repeat a side-effecting call after an uncertain failure.
             max_attempts = 1 if spec.destructive else self._max_retries + 1
             for attempt in range(1, max_attempts + 1):
                 step._attempts = attempt
                 try:
+                    if self._audit:
+                        self._audit.log("attempt",name)
+                    rollback = self._undo.capture(agent, step.tool, step.instruction)
                     step._result = await agent.run_tool(step.tool, step.instruction)
-                    step._error = None
+                    if rollback and step._result.startswith(("Wrote ", "Remembered:", "Forgotten.")):
+                        self._undo.stack.append(rollback)
+                        self._undo.stack = self._undo.stack[-20:]
+                    cancelled = step._result.startswith(("Command cancelled", "Home action cancelled", "Deletion cancelled", "Write cancelled"))
+                    if self._audit:
+                        self._audit.log("cancelled" if cancelled else "returned",name)
+                    step._error = "cancelled" if cancelled else None
                     results.append(f"[{step.agent}.{step.tool}] {step._result}")
                     break
                 except Exception as exc:  # noqa: BLE001 — deliberately broad: any
                     # tool failure should be caught, logged, and retried/reported
                     # rather than crashing the whole plan.
-                    step._error = str(exc)
+                    if self._audit:
+                        self._audit.log("failed",name)
+                    step._error = type(exc).__name__
                     logger.warning(
                         "Step %s.%s failed (attempt %d): %s",
                         step.agent, step.tool, attempt, exc,
                     )
                     if attempt == max_attempts:
                         results.append(
-                            f"[{step.agent}.{step.tool}] FAILED after {attempt} attempts: {exc}"
+                            f"[{step.agent}.{step.tool}] FAILED after {attempt} attempts: {step._error}"
                         )
 
             if step._error is not None:

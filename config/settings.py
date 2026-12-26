@@ -87,6 +87,7 @@ class VoiceConfig(BaseModel):
 
 
 class CodingAgentConfig(BaseModel):
+    memory_mb: int = Field(1024, ge=128, le=8192)
     timeout_seconds: float = Field(30, gt=0, le=600)
     output_bytes: int = Field(65536, ge=64, le=1048576)
     enabled: bool = True
@@ -117,7 +118,15 @@ class LLMConfig(BaseModel):
     providers: dict[str, LLMProviderConfig]
 
 
+class SecurityConfig(BaseModel):
+    allow_cloud: bool = False
+    allow_home: bool = False
+    automatic_local: bool = True
+    daily_backup: bool = False
+
+
 class AppConfig(BaseModel):
+    security: SecurityConfig = Field(default_factory=SecurityConfig)
     llm: LLMConfig
     memory: MemoryConfig
     agents: AgentsConfig
@@ -144,7 +153,14 @@ def get_config() -> AppConfig:
 
 @lru_cache(maxsize=1)
 def get_secrets() -> Secrets:
-    return Secrets()
+    secrets = Secrets()
+    if os.environ.get("WAJEEHA_KEYRING") == "1":
+        import keyring
+        for name in Secrets.model_fields:
+            value = keyring.get_password("wajeeha", name)
+            if value:
+                setattr(secrets, name, value)
+    return secrets
 
 
 def ensure_runtime_dirs(config: AppConfig) -> None:

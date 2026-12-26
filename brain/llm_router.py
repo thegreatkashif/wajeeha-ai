@@ -218,6 +218,11 @@ class LLMRouter:
         if cfg is None:
             raise ValueError(f"No LLM provider configured under llm.providers.{name}")
 
+        if not self._config.security.allow_cloud:
+            from urllib.parse import urlsplit
+            url = urlsplit(cfg.base_url or "http://localhost:11434")
+            if name != "ollama" or url.hostname not in {"127.0.0.1", "::1", "localhost"} or "cloud" in cfg.model.lower():
+                raise PermissionError("Network provider disabled in security settings")
         if name == "anthropic":
             if not self._secrets.anthropic_api_key:
                 raise RuntimeError("ANTHROPIC_API_KEY is not set in .env")

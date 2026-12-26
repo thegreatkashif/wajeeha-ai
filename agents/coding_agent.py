@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import difflib
+import math
+from agents import sandbox
 import os
 import tempfile
 from agents.process import bounded
@@ -42,7 +44,9 @@ class CodingAgent(BaseAgent):
         confirm_fn: ConfirmFn,
         timeout: float = 30,
         output_limit: int = 65536,
+        memory_mb: int = 1024,
     ) -> None:
+        self._memory_mb = memory_mb
         self._timeout = timeout
         self._output_limit = output_limit
         self._root = Path(workspace_root).resolve()
@@ -139,4 +143,5 @@ class CodingAgent(BaseAgent):
         return await self._run_raw(command)
 
     async def _run_raw(self, command: str) -> str:
-        return await bounded(["/bin/sh", "-c", command], self._root, self._timeout, self._output_limit)
+        argv = sandbox.command(self._root, command, self._memory_mb, math.ceil(self._timeout))
+        return await bounded(argv, self._root, self._timeout, self._output_limit)

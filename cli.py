@@ -17,6 +17,7 @@ from rich.text import Text
 from agents.base_agent import BaseAgent
 from agents.coding_agent import CodingAgent
 from agents.home_agent import HomeAgent
+from brain.audit import Audit
 from brain.llm_router import LLMRouter
 from brain.orchestrator import ConfirmFn, Orchestrator
 from config.settings import AppConfig, ensure_runtime_dirs, get_config, get_secrets
@@ -42,11 +43,10 @@ def _setup_logging(level: str) -> None:
 
 
 async def _confirm(prompt: str) -> bool:
-    # Runs the blocking Rich prompt in a thread so it doesn't stall the
-    # event loop for other async work.
+    # Keep stdin on the interruptible main thread.
     if not sys.stdin.isatty():
         return False
-    return await asyncio.to_thread(Confirm.ask, Text(prompt, style="yellow"), default=False)
+    return Confirm.ask(Text(prompt, style="yellow"), default=False)
 
 
 async def _build_orchestrator(
@@ -55,6 +55,10 @@ async def _build_orchestrator(
     config = config or get_config()
     secrets = get_secrets()
     ensure_runtime_dirs(config)
+    if config.security.daily_backup:
+        from brain.recovery import daily
+        from config.settings import CONFIG_PATH
+        daily(Path(config.memory.long_term.db_path), CONFIG_PATH, Path("backups"))
     _setup_logging(config.logging.level)
 
     llm_router = LLMRouter(config, secrets)
@@ -66,23 +70,29 @@ async def _build_orchestrator(
         embedding_model=config.memory.semantic.embedding_model,
     ) if config.memory.semantic.enabled else DisabledSemanticMemory())
 
+    audit = Audit(Path(config.logging.log_dir))
+    async def approve(prompt):
+        decision = await _confirm(prompt)
+        audit.log("approved" if decision else "denied")
+        return decision
     agents: list[BaseAgent] = []
     
-    agents.append(MemoryAgent(long_term, confirm_fn=_confirm))
+    agents.append(MemoryAgent(long_term, confirm_fn=approve))
 
     if config.agents.coding.enabled:
         agents.append(
             CodingAgent(
                 workspace_root=config.agents.coding.workspace_root,
+                memory_mb=config.agents.coding.memory_mb,
                 timeout=config.agents.coding.timeout_seconds,
                 output_limit=config.agents.coding.output_bytes,
                 safe_shell_commands=config.agents.coding.safe_shell_commands,
                 require_confirmation_for_writes=config.agents.coding.require_confirmation_for_writes,
-                confirm_fn=_confirm,
+                confirm_fn=approve,
             )
         )
 
-    if config.agents.home.enabled:
+    if config.security.allow_home and config.agents.home.enabled:
         if not secrets.home_assistant_token:
             console.print(
                 "[yellow]HOME_ASSISTANT_TOKEN not set — home agent disabled for this session.[/yellow]"
@@ -93,12 +103,15 @@ async def _build_orchestrator(
                     base_url=config.agents.home.home_assistant.base_url,
                     token=secrets.home_assistant_token,
                     default_room=config.agents.home.default_room,
-                    confirm_fn=_confirm,
+                    confirm_fn=approve,
                 )
             )
 
     return Orchestrator(
-        confirm_plan=confirm_plan,
+        confirm_plan=approve,
+        automatic_local=config.security.automatic_local,
+        announce=lambda name: console.print(Text(f"Running {name}", style="cyan")),
+        audit=audit,
         llm_router=llm_router,
         short_term=short_term,
         long_term=long_term,
@@ -107,6 +120,43 @@ async def _build_orchestrator(
         max_retries_per_step=config.planner.max_retries_per_step,
         max_plan_steps=config.planner.max_plan_steps,
     )
+
+
+@app.command()
+def stop():
+    """Signal every local talk session to stop."""
+    from brain.stop import stop_all
+    console.print(f"Signalled {stop_all()} sessions.")
+
+
+@app.command()
+def backup():
+    """Create a versioned encrypted snapshot of the configuration and SQLite data."""
+    from getpass import getpass
+    from brain.recovery import snapshot
+    from config.settings import CONFIG_PATH
+    password = getpass("Backup passphrase: ")
+    if password != getpass("Confirm passphrase: "):
+        raise typer.BadParameter("Passphrases differ")
+    db = Path(get_config().memory.long_term.db_path)
+    console.print(str(snapshot(db, CONFIG_PATH, Path("backups"), password)))
+
+
+@app.command()
+def restore(archive: Path, destination: Path):
+    """Validate and restore to a new directory without replacing live data."""
+    from getpass import getpass
+    from brain.recovery import restore as recover
+    recover(archive, destination, getpass("Backup passphrase: "))
+    console.print("Snapshot verified and restored.")
+
+
+@app.command()
+def verify_audit():
+    """Verify local audit record integrity."""
+    if not Audit(Path(get_config().logging.log_dir)).verify():
+        raise typer.Exit(1)
+    console.print("Audit chain verified.")
 
 
 @app.command()
@@ -181,7 +231,7 @@ def talk(
                     else:
                         console.print(Text(f"Recording unavailable. Type instead. {exc}"))
                     continue
-                if goal == "/quit":
+                if goal.lower() in {"/quit", "emergency stop", "shut down wajeeha"}:
                     return
                 if goal.lower().strip().rstrip(".!?") in {
                     "/chat", "chat mode", "switch to chat", "switch to chat mode",
@@ -195,6 +245,12 @@ def talk(
                     continue
                 console.print(Text(f"Heard: {goal}"))
 
+            if goal.lower() in {"/undo", "undo last change"}:
+                try:
+                    console.print(Text(await brain.undo_last()))
+                except (ValueError, OSError) as exc:
+                    console.print(Text(str(exc)))
+                continue
             reply = Reply(console, None if mute or mode == "chat" else read_aloud)
             answer = None
             try:
@@ -215,7 +271,9 @@ def talk(
 
     previous = signal.signal(signal.SIGINT, interrupt)
     try:
-        asyncio.run(session())
+        from brain.stop import endpoint
+        with endpoint():
+            asyncio.run(session())
     except KeyboardInterrupt:
         console.print("Session stopped.")
     finally:
