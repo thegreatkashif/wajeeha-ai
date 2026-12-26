@@ -51,6 +51,8 @@ def application(token: str, build):
         cfg.security.automatic_local = False
         cfg.security.allow_cloud = False
         cfg.security.allow_home = False
+        from config.settings import IntegrationConfig
+        cfg.integrations = IntegrationConfig()
         cfg.llm.default_provider = "ollama"
         cfg.llm.planner_provider = None
         cfg.memory.semantic.enabled = False

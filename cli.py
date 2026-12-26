@@ -100,6 +100,11 @@ async def _build_orchestrator(
             )
         )
 
+    from agents.integrations import Integrations
+    optional = Integrations(config.integrations, config.agents.coding.workspace_root, approve)
+    if optional.tools:
+        agents.append(optional)
+
     if config.security.allow_home and config.agents.home.enabled:
         if not secrets.home_assistant_token:
             console.print(

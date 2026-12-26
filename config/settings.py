@@ -135,7 +135,18 @@ class LocalConfig(BaseModel):
     quiet_end: int = Field(default=7, ge=0, le=23)
 
 
+class IntegrationConfig(BaseModel):
+    web_hosts: list[str] = Field(default_factory=list)
+    mail_host: str = ""
+    apps: dict[str, str] = Field(default_factory=dict)
+    screen: bool = False
+    camera: bool = False
+    ocr: bool = False
+    ocr_languages: str = "eng"
+
+
 class AppConfig(BaseModel):
+    integrations: IntegrationConfig = Field(default_factory=IntegrationConfig)
     local: LocalConfig = Field(default_factory=LocalConfig)
     security: SecurityConfig = Field(default_factory=SecurityConfig)
     llm: LLMConfig
