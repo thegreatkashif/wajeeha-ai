@@ -7,7 +7,7 @@ from agents.base_agent import BaseAgent
 from brain.llm_router import LLMRouter
 from brain.planner import Plan, Planner
 from memory.long_term import LongTermMemory
-from memory.semantic import SemanticMemory
+from memory.semantic import DisabledSemanticMemory, SemanticMemory
 from memory.short_term import ShortTermMemory
 
 logger = logging.getLogger("wajeeha.orchestrator")
@@ -32,12 +32,13 @@ class Orchestrator:
         llm_router: LLMRouter,
         short_term: ShortTermMemory,
         long_term: LongTermMemory,
-        semantic: SemanticMemory,
+        semantic: SemanticMemory | DisabledSemanticMemory,
         agents: list[BaseAgent],
         max_retries_per_step: int = 2,
+        max_plan_steps: int = 12,
     ) -> None:
         self._llm = llm_router
-        self._planner = Planner(llm_router)
+        self._planner = Planner(llm_router, max_plan_steps=max_plan_steps)
         self._short_term = short_term
         self._long_term = long_term
         self._semantic = semantic
@@ -68,7 +69,7 @@ class Orchestrator:
             memory_context=memory_context,
             conversation_history=history,
         )
-        logger.info("Plan for goal %r: %s", goal, plan.model_dump())
+        logger.info("Prepared plan with %d steps", len(plan.steps))
 
         if not plan.steps:
             answer = plan.direct_response or (
@@ -79,11 +80,9 @@ class Orchestrator:
             return answer
 
         step_summary = await self._execute_plan(plan)
-        # If the planner already gave a conversational answer, that's what
-        # the user sees — the steps ran for their side effects (saving a
-        # fact, flipping a light, etc.) but a tool error on a supporting
-        # step shouldn't override a perfectly good direct answer.
-        final_summary = plan.direct_response or step_summary
+        # A plan is a prediction, not evidence. Report actual tool results
+        # rather than letting a pre-execution response claim success.
+        final_summary = step_summary
         self._short_term.add_assistant(final_summary)
         self._semantic.add(f"Goal: {goal}\nOutcome: {final_summary}", metadata={"kind": "goal_log"})
         return final_summary
@@ -97,10 +96,18 @@ class Orchestrator:
                 results.append(f"[{step.agent}.{step.tool}] FAILED: {step.error}")
                 continue
 
-            for attempt in range(1, self._max_retries + 2):
+            spec = agent.tools.get(step.tool)
+            if spec is None:
+                step.error = "Unknown tool"
+                results.append(f"[{step.agent}.{step.tool}] FAILED: {step.error}")
+                continue
+            # Do not repeat a side-effecting call after an uncertain failure.
+            max_attempts = 1 if spec.destructive else self._max_retries + 1
+            for attempt in range(1, max_attempts + 1):
                 step.attempts = attempt
                 try:
                     step.result = await agent.run_tool(step.tool, step.instruction)
+                    step.error = None
                     results.append(f"[{step.agent}.{step.tool}] {step.result}")
                     break
                 except Exception as exc:  # noqa: BLE001 — deliberately broad: any
@@ -111,7 +118,7 @@ class Orchestrator:
                         "Step %s.%s failed (attempt %d): %s",
                         step.agent, step.tool, attempt, exc,
                     )
-                    if attempt > self._max_retries:
+                    if attempt == max_attempts:
                         results.append(
                             f"[{step.agent}.{step.tool}] FAILED after {attempt} attempts: {exc}"
                         )

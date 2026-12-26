@@ -24,4 +24,6 @@ jobs:
       - name: Run local tests
         env:
           PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
-        run: python -m pytest -p pytest_asyncio.plugin -o asyncio_default_fixture_loop_scope=function -q tests/test_memory.py tests/test_coding_agent.py
+        run: python -m pytest -p pytest_asyncio.plugin -o asyncio_default_fixture_loop_scope=function -q
+      - name: Verify CLI offline demo
+        run: python cli.py demo

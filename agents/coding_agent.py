@@ -21,17 +21,15 @@ class CodingAgent(BaseAgent):
     with unrestricted filesystem access is the whole ballgame if the
     planner ever hallucinates a path.
 
-    Shell commands are split into a config-defined "safe" allowlist
-    (read-only inspection: git status, pytest, ls, ...) that run without
-    prompting, and everything else, which goes through `confirm_fn` before
-    executing. Writes go through the same gate when
-    require_confirmation_for_writes is set.
+    Shell commands always require confirmation: a working directory is not an
+    OS sandbox, and prefixes cannot prove that shell commands are safe. Writes
+    go through the same gate when require_confirmation_for_writes is set.
     """
 
     name = "coding"
     description = (
         "Reads and writes files, runs shell commands, and works with git — "
-        "all confined to the configured workspace."
+        "file operations use the configured workspace; shell commands need approval."
     )
 
     def __init__(
@@ -43,7 +41,8 @@ class CodingAgent(BaseAgent):
     ) -> None:
         self._root = Path(workspace_root).resolve()
         self._root.mkdir(parents=True, exist_ok=True)
-        self._safe_prefixes = tuple(safe_shell_commands)
+        # Kept in the constructor for backward-compatible configuration.
+        # It is no longer used to bypass confirmation.
         self._require_confirmation_for_writes = require_confirmation_for_writes
         self._confirm_fn = confirm_fn
         super().__init__()
@@ -66,7 +65,8 @@ class CodingAgent(BaseAgent):
         self.add_tool(
             "git_status",
             "Show 'git status' for the workspace repo.",
-            lambda _instruction: self._run_raw("git status"),
+            lambda _instruction: self.run_shell("git status"),
+            destructive=True,
         )
 
     def _resolve(self, relative_path: str) -> Path:
@@ -110,11 +110,11 @@ class CodingAgent(BaseAgent):
 
     async def run_shell(self, instruction: str) -> str:
         command = instruction.strip()
-        is_safe = any(command.startswith(prefix) for prefix in self._safe_prefixes)
-        if not is_safe:
-            approved = await self._confirm_fn(f"Run shell command: `{command}` ?")
-            if not approved:
-                return "Command cancelled by user."
+        if not command:
+            return "No command provided."
+        approved = await self._confirm_fn(f"Run shell command: `{command}` ?")
+        if not approved:
+            return "Command cancelled by user."
         return await self._run_raw(command)
 
     async def _run_raw(self, command: str) -> str:

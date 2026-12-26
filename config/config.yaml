@@ -49,6 +49,7 @@ memory:
     db_path: ./data/long_term.sqlite3
 
   semantic:
+    enabled: true # Set false for lightweight SQLite-only memory.
     chroma_path: ./data/chroma
     embedding_model: all-MiniLM-L6-v2
     collection_name: wajeeha_semantic
@@ -60,6 +61,7 @@ agents:
 
     workspace_root: ./workspace
 
+    # Deprecated: shell commands always require confirmation.
     safe_shell_commands:
       - git status
       - git diff

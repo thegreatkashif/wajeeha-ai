@@ -49,6 +49,7 @@ class LongTermConfig(BaseModel):
 
 
 class SemanticConfig(BaseModel):
+    enabled: bool = True
     chroma_path: str = "./data/chroma"
     embedding_model: str = "all-MiniLM-L6-v2"
     collection_name: str = "wajeeha_semantic"
@@ -147,12 +148,13 @@ def ensure_runtime_dirs(config: AppConfig) -> None:
     """Create data/log/workspace directories referenced by config, if missing."""
     paths = [
         Path(config.memory.long_term.db_path).parent,
-        Path(config.memory.semantic.chroma_path),
         Path(config.logging.log_dir),
         Path(config.agents.coding.workspace_root),
         Path(config.voice.reference_samples_dir),
         Path(config.voice.output_dir),
     ]
+    if config.memory.semantic.enabled:
+        paths.append(Path(config.memory.semantic.chroma_path))
     for p in paths:
         p.mkdir(parents=True, exist_ok=True)
 
