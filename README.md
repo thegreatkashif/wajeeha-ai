@@ -29,6 +29,48 @@ See [`deploy/DEPLOYMENT.md`](deploy/DEPLOYMENT.md) for the full two-node
 setup (Tailscale, Docker Compose for the home server, systemd for the
 laptop).
 
+## Computer control on KDE Wayland
+
+Start `bin/wajeeha-chat` for keyboard commands or `bin/wajeeha-wake` for voice.
+Use `/computer` for examples. Commands run directly in the local conversation,
+with a status line for each action. Switch with `/chat` and `/voice`.
+The web dashboard has no access to this controller.
+
+```text
+open calculator then focus KCalc then maximize window
+list windows
+set volume to 30
+open wikipedia.org then browser inspect
+browser fill Search Wikipedia = Lahore
+browser click English
+browser research What dates does this page mention?
+/save morning = open calculator then open wikipedia.org
+run routine morning
+/routines
+/forget routine morning
+```
+
+Chain up to 12 commands with “then”. Use labels from the current page.
+Saved routines live in data/routines.sqlite3. They can include navigation and
+ordinary browser clicks. Keep private text out of names, searches and paths.
+Typing, form entries, desktop clicks and submissions cannot be saved.
+
+For the keyboard and pointer, enter `/connect` and grant access in KDE.
+Wajeeha reuses that session until disconnected, revoked or closed. Use
+`focus KCalc then desktop type 123` or `move mouse right 50`.
+Input goes to whichever window has focus. Check focus before typing.
+Use `/disconnect` to release input, `/pause` to close automated Chromium
+and pause direct computer commands, or `/resume` to enable them.
+Ctrl+C or `python cli.py stop` interrupts local conversations.
+
+Install requirements-computer.txt in the project environment. Use system
+Chromium or run `python -m playwright install chromium`. KDE operations
+use KWin, gtk-launch, wpctl and the RemoteDesktop portal. Optional
+`bin/wajeeha-tray` uses Konsole and PySide6 in /usr/bin/python3.
+It launches sessions on demand and includes a stop action. It does not
+enable startup on login. Use `--headless` with chat for invisible Chromium.
+See [security notes](SECURITY.md) before enabling hands-free control.
+
 ## What's here today
 
 - **Brain** — LLM router (Ollama local + OpenRouter cloud, or Anthropic/

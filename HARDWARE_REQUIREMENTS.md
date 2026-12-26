@@ -21,3 +21,11 @@ estimates, not guarantees. Future modules are included for sizing only.
 | Browser, desktop, research | 2 / 2 / 0 | 4 / 8 / 0 | 2 | page dependent |
 | Vision, camera, OCR | 4 / 8 / 0 | 8 / 24 / 12 | 1–10 | OCR or dedicated vision model required |
 | Dashboard, tray, workflows, diagnostics | 1 / 1 / 0 | 4 / 4 / 0 | 0.5 + logs | local UI, model costs separate |
+
+## Computer control
+
+For native window control use KDE Plasma on Wayland with KWin and the KDE
+portal backend. The optional tray needs Konsole and system PySide6. Browser
+automation requires sandboxed Chromium and Playwright. Each open tab consumes
+additional memory alongside Ollama and speech recognition. Close unused tabs
+on memory-constrained systems. No GPU is required for desktop actions.

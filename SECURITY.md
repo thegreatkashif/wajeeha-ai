@@ -38,3 +38,25 @@ Bind a desktop shortcut to python cli.py stop with the repository as working
 directory. Same-user applications can send the bytes stop to data/control/*.sock
 via a Unix datagram. Ctrl+C also interrupts a session. The spoken command
 “emergency stop” works during listening, not while the microphone is closed.
+
+## Local computer commands
+
+Direct user commands in local chat and voice run independently of the planner.
+Set computer.enabled to false to start paused. The user can resume locally.
+The desktop acts as the logged-in account, outside the coding sandbox. Any
+nearby speaker can issue voice commands. A click or shortcut can change files
+or send data without further review. Focus can change between commands.
+Avoid unattended use or sensitive windows. Closing a window, Enter, Delete,
+F4, detected submission buttons and sensitive browser labels prompt in the
+terminal. These checks cannot identify every consequence or language.
+
+Chromium uses a temporary profile, with service workers and WebSockets blocked.
+Opening a website or searching sends network traffic. The request filter
+allows requested HTTPS hosts, www variants and configured computer.web_hosts.
+A confirmed submission permits one write request to the current host during
+the click. This can break sites that use multiple domains or background writes.
+Redirects, DNS and side effects of reads make this filter unsuitable as a
+network firewall. Research can choose up to three same-site links with local
+Ollama. Treat returned text as untrusted. Avoid entering secrets. Screenshots
+in data/browser can contain private information even with form masking.
+Closing Chromium clears its profile but leaves screenshots and saved routines.

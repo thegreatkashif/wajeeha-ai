@@ -29,6 +29,16 @@ loaded in 4.4 s. Short Urdu and English synthetic requests took 5.7 and
 5.8 s respectively. Urdu split one word. See HARDWARE_REQUIREMENTS.md for
 module estimates. No user speech, camera, mail or home devices were tested.
 
+## Computer and browser verification
+
+86 local tests passed. A disposable KWin session exercised KCalc launch,
+focus and window shortcuts. Visible Chromium filled a test form, navigated
+tabs, saved a screenshot and exercised approval and refusal on a mock form.
+The chat launcher read example.org. Local Qwen answered a synthetic museum
+question across two pages with sources. The tray menu loaded offscreen.
+Real keyboard and pointer delivery requires the user's KDE grant and remains
+untested. No personal login, live form submission or microphone was used.
+
 ## Remaining scope and risks
 
 - This branch is a working subset of the brief. No unrestricted host agent.
@@ -53,9 +63,9 @@ module estimates. No user speech, camera, mail or home devices were tested.
 - Search uses lexical feature vectors with BM25 reranking, not trained dense
   document embeddings. Memory confidence and provenance have local defaults.
   No automatic semantic consolidation or cloud indexing.
-- No arbitrary browser control, general window automation, rich visual
-  reasoning, remote PWA, tray resident, or MQTT event stream. OCR, approved
-  app launch and supplied-URL research are narrower adapters. The console
+- Computer control uses specific commands, KDE and a separate Chromium
+  session. Rich visual reasoning, a remote PWA and MQTT streaming remain
+  outside the implementation. The console
   controls its own approvals and can signal local voice sessions, but does not
   mirror their chats. No internet service was deployed.
 - The scripted tests do not certify full prompt-injection resistance, live
@@ -229,4 +239,38 @@ A	tests/test_diagnostics.py
 M	voice/capture.py
 M	voice/interrupt.py
 M	voice/reply.py
+```
+
+### Computer control and browser automation
+
+[a278f7d](https://github.com/thegreatkashif/wajeeha-ai/commit/a278f7d)
+
+```text
+M	cli.py
+A	computer/__init__.py
+A	computer/browser.py
+A	computer/commands.py
+A	computer/desktop.py
+A	computer/portal.py
+A	computer/session.py
+M	config/config.yaml
+M	config/settings.py
+A	requirements-computer.txt
+M	requirements-voice.txt
+M	requirements.txt
+A	tests/test_computer.py
+```
+
+[1218f58](https://github.com/thegreatkashif/wajeeha-ai/commit/1218f58)
+
+```text
+A	bin/wajeeha-tray
+M	cli.py
+M	computer/browser.py
+M	computer/commands.py
+M	computer/desktop.py
+A	computer/research.py
+A	computer/routines.py
+M	computer/session.py
+M	tests/test_computer.py
 ```
