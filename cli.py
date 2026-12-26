@@ -136,6 +136,18 @@ async def _build_orchestrator(
 
 
 @app.command()
+def workflow(source: Path, seconds: int = typer.Option(120,min=1,max=900)):
+    """Approve and run or resume a local JSON plan."""
+    from brain.workflow import run_file
+    async def execute():
+        brain=await _build_orchestrator()
+        folder=Path(get_config().memory.long_term.db_path).parent
+        result=await run_file(brain,source,folder/"workflows.sqlite3",seconds)
+        console.print(Text(result))
+    asyncio.run(execute())
+
+
+@app.command()
 def dashboard(port: int = typer.Option(8765, min=1024, max=65535)):
     """Open the loopback-only web console using its private link."""
     from dashboard.server import serve

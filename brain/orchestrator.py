@@ -178,10 +178,11 @@ class Orchestrator:
                     if rollback and step._result.startswith(("Wrote ", "Remembered:", "Forgotten.")):
                         self._undo.stack.append(rollback)
                         self._undo.stack = self._undo.stack[-20:]
-                    cancelled = step._result.startswith(("Command cancelled", "Home action cancelled", "Deletion cancelled", "Write cancelled"))
+                    cancelled = step._result.startswith(("Cancelled.", "Command cancelled", "Home action cancelled", "Deletion cancelled", "Write cancelled"))
                     if self._audit:
                         self._audit.log("cancelled" if cancelled else "returned",name)
-                    step._error = "cancelled" if cancelled else None
+                    failed = step._result.endswith(("Command timed out.","Command stopped.")) or "(command exited " in step._result and "(command exited 0)" not in step._result
+                    step._error = "cancelled" if cancelled else "command failed" if failed else None
                     results.append(f"[{step.agent}.{step.tool}] {step._result}")
                     break
                 except Exception as exc:  # noqa: BLE001 — deliberately broad: any

@@ -49,3 +49,34 @@ def test_fast_paths():
     plan = local_plan("Remind me in 2 hours to stretch", {"organizer"})
     assert plan.steps[0].instruction == "reminder | stretch | +120"
     assert local_plan("Add a task hello", {}) is None
+
+
+async def test_workflow_no_replay(tmp_path, monkeypatch):
+    from cli import _build_orchestrator
+    from brain.workflow import run_file
+
+    monkeypatch.chdir(tmp_path)
+
+    async def approve(_):
+        return True
+
+    brain = await _build_orchestrator(confirm_plan=approve)
+    plan = tmp_path / "a.json"
+    plan.write_text(
+        '{"goal":"save","steps":[{"agent":"organizer","tool":"add","instruction":"task | hello"}]}'
+    )
+    db = tmp_path / "state.sqlite3"
+    assert "Saved task" in await run_file(brain, plan, db, 5)
+    assert "Already complete" in await run_file(brain, plan, db, 5)
+
+
+async def test_memory_pin_and_search(tmp_path):
+    from memory.long_term import LongTermMemory
+    from agents.memory_agent import MemoryAgent
+
+    store = LongTermMemory(str(tmp_path / "memory.sqlite3"))
+    agent = MemoryAgent(store)
+    await agent.remember_fact("test | sample | demo")
+    await agent.pin("test | sample | yes")
+    assert "demo" in await agent.search_facts("sample")
+    assert store.metadata(store.all()[0].id)["pinned"]
