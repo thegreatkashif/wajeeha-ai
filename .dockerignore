@@ -1,0 +1,6 @@
+**
+!dashboard/
+dashboard/**
+!dashboard/lan.html
+!dashboard/lan.py
+!dashboard/__init__.py
