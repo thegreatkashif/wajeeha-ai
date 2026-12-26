@@ -7,6 +7,8 @@ from html.parser import HTMLParser
 import imaplib
 from pathlib import Path
 import subprocess
+import sys
+import shutil
 import tempfile
 from urllib.parse import urlsplit
 
@@ -170,9 +172,12 @@ class Integrations(BaseAgent):
         return await self._read(path)
 
     async def _read(self, path):
+        argv = ["tesseract", str(path), "stdout", "-l", self.options.ocr_languages]
+        if not shutil.which("tesseract"):
+            argv = [sys.executable, "-m", "agents.ocr", str(path), self.options.ocr_languages]
         result = await asyncio.to_thread(
             subprocess.run,
-            ["tesseract", str(path), "stdout", "-l", self.options.ocr_languages],
+            argv,
             capture_output=True,
             check=True,
             timeout=20,

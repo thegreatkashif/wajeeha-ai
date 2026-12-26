@@ -1,0 +1,2 @@
+tesserocr>=2.8
+pillow>=11

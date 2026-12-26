@@ -14,6 +14,8 @@ class Reply:
 
     def token(self, token):
         if not self.text:
+            from brain.diagnostics import mark
+            mark("first token")
             self.console.print(Text("wajeeha> ", style="bold magenta"), end="")
         self.console.print(Text(token), end="", soft_wrap=True)
         self.text += token

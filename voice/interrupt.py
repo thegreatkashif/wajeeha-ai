@@ -11,6 +11,8 @@ current: ContextVar[threading.Event | None] = ContextVar("playback", default=Non
 
 
 def play_command(argv, **kwargs):
+    from brain.diagnostics import mark
+    mark("audio ready")
     stop = current.get()
     if stop is None:
         return subprocess.run(argv, **kwargs)

@@ -46,4 +46,6 @@ def utterance(source, seconds: int, prefix: bytes = b"", vad=None, feed=None, pa
             quiet += 1
             if voiced >= 5 and quiet * 20 >= pause_ms:
                 break
+    from brain.diagnostics import mark
+    mark("speech end")
     return bytes(audio)

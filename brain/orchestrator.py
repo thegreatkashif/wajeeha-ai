@@ -174,7 +174,10 @@ class Orchestrator:
                     if self._audit:
                         self._audit.log("attempt",name)
                     rollback = self._undo.capture(agent, step.tool, step.instruction)
+                    from brain.diagnostics import mark
+                    mark(name+" start")
                     step._result = await agent.run_tool(step.tool, step.instruction)
+                    mark(name+" done")
                     if rollback and step._result.startswith(("Wrote ", "Remembered:", "Forgotten.")):
                         self._undo.stack.append(rollback)
                         self._undo.stack = self._undo.stack[-20:]

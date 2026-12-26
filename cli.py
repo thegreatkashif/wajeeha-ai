@@ -136,6 +136,28 @@ async def _build_orchestrator(
 
 
 @app.command()
+def doctor():
+    """Check local models, audio dependencies, system resources and Ollama."""
+    from brain.diagnostics import health
+    for name, status in health(get_config()).items():
+        console.print(Text(f"{name:26} {status}"))
+
+
+@app.command()
+def evaluate():
+    """Measure synthetic plan selection without executing tools."""
+    from brain.evaluate import evaluate as cases
+    async def run_cases():
+        failures = 0
+        async for goal, passed in cases():
+            console.print(Text(f"{'PASS' if passed else 'FAIL'}  {goal}"))
+            failures += int(not passed)
+        return failures
+    if asyncio.run(run_cases()):
+        raise typer.Exit(1)
+
+
+@app.command()
 def workflow(source: Path, seconds: int = typer.Option(120,min=1,max=900)):
     """Approve and run or resume a local JSON plan."""
     from brain.workflow import run_file
@@ -219,6 +241,7 @@ def talk(
     speech_model: Path = Path("data/vosk-model-small-en-us-0.15"),
     seconds: int = typer.Option(6, min=1, max=30),
     mute: bool = False,
+    timings: bool = typer.Option(False, "--timings", help="Show cumulative local stage timings."),
     barge_in: bool = typer.Option(False, "--barge-in", help="Headphones only. Listen during streamed replies."),
     chat_only: bool = typer.Option(False, "--chat", help="Start in silent text chat."),
     language: str = typer.Option("en", "--language", help="en, ur or auto"),
@@ -246,6 +269,9 @@ def talk(
         elif mode == "chat":
             console.print("Silent chat. Microphone off. Type /voice to resume voice or /quit to exit.")
         while True:
+            from brain.diagnostics import Timing, clock, mark
+            timer = Timing()
+            clock.set(timer if timings else None)
             goal, pending = pending, ""
             if goal.lower() in {"emergency stop", "shut down wajeeha"}:
                 return
@@ -287,7 +313,11 @@ def talk(
                             asyncio.get_running_loop().run_in_executor(None, warm_up)
                             warmed = True
                         console.print("Listening for ‘Hey Wajeeha’. Enter for silent chat. Ctrl+C to stop.")
-                        goal = detector.listen(seconds, lambda: console.print("Listening…"), listener)
+                        def awake():
+                            if timings:
+                                timer.__init__()
+                            console.print("Listening…")
+                        goal = detector.listen(seconds, awake, listener)
                     else:
                         console.print(f"Listening for up to {seconds} seconds…")
                         goal = listener.listen(seconds)
@@ -311,7 +341,10 @@ def talk(
                 if not goal:
                     console.print("No speech recognized. Try again.")
                     continue
+                mark("transcript")
                 console.print(Text(f"Heard: {goal}"))
+            elif timings:
+                timer.__init__()
 
             if goal.lower() in {"/undo", "undo last change"}:
                 try:
@@ -338,6 +371,9 @@ def talk(
                 pending = await run_interruptible(respond(), listener, seconds)
             else:
                 await respond()
+            if timings:
+                timer.mark("turn")
+                console.print(Text(timer.report(),style="dim"))
 
     # A blocking microphone read cannot observe asyncio task cancellation.
     # Let Ctrl+C interrupt it immediately, so the recorder closes in finally.
