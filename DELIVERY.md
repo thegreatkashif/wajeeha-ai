@@ -319,3 +319,18 @@ A	Dockerfile
 A	compose.yaml
 A	tests/test_container.py
 ```
+
+## Full Docker Compose verification
+
+[GitHub Linux run 51954037301](https://github.com/thegreatkashif/wajeeha-ai/actions/runs/51954037301)
+tested commit 9fab555 with 86 passes and four optional hardware or dependency
+skips. The live test built the chat image in a fresh Compose project, verified
+successful download of the configured Qwen 3.5 9B Q4_K_M model and checked
+the model listing and HTTP health. It received 17 for 8 plus 9, brought down
+the stack, started it again with the retained volume and received an Urdu
+reply. It then deleted the temporary test project and volume. The second
+startup retained network access. Offline startup was not tested.
+
+The live test is now opt-in to avoid repeated multi-gigabyte downloads.
+The local host had no Docker daemon. Its suite passed 88 tests with the two
+Docker tests skipped. See README.md for reproduction instructions.

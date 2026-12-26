@@ -63,6 +63,19 @@ container chat on a given address and port. The container includes shared
 chat only. The desktop, owner database, audio and private dashboard stay on
 the host. Set WAJEEHA_MODEL to change the Ollama tag.
 
+### Verify a fresh Docker installation
+
+With Docker running, Python test dependencies installed and loopback port
+8787 free, run this from the full repository on Linux.
+
+```bash
+WAJEEHA_TEST_COMPOSE=1 python -m pytest -q tests/test_compose_live.py
+```
+
+The test downloads the default 5.6 GB Qwen model and required images,
+checks chat in English and Urdu across a stack restart, then removes its
+temporary project and volume. Allow at least 20 GB free disk space.
+
 ## Computer control on KDE Wayland
 
 Start `bin/wajeeha-chat` for keyboard commands or `bin/wajeeha-wake` for voice.

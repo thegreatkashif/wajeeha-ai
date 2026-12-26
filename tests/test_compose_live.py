@@ -12,8 +12,7 @@ from dashboard.lan import MODEL
 
 
 @pytest.mark.skipif(
-    os.getenv("WAJEEHA_TEST_COMPOSE") != "1"
-    and os.getenv("GITHUB_HEAD_REF") != "feat/wajeeha-v2-architecture",
+    os.getenv("WAJEEHA_TEST_COMPOSE") != "1",
     reason="Set WAJEEHA_TEST_COMPOSE=1 to download the 9B model",
 )
 def test_compose_fresh_download_and_restart():
