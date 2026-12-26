@@ -74,7 +74,7 @@ async def _build_orchestrator(
 
     audit = Audit(Path(config.logging.log_dir))
     async def approve(prompt):
-        decision = await _confirm(prompt)
+        decision = await (confirm_plan or _confirm)(prompt)
         audit.log("approved" if decision else "denied")
         return decision
     agents: list[BaseAgent] = []
@@ -128,6 +128,13 @@ async def _build_orchestrator(
         max_retries_per_step=config.planner.max_retries_per_step,
         max_plan_steps=config.planner.max_plan_steps,
     )
+
+
+@app.command()
+def dashboard(port: int = typer.Option(8765, min=1024, max=65535)):
+    """Open the loopback-only web console using its private link."""
+    from dashboard.server import serve
+    serve(port, _build_orchestrator)
 
 
 @app.command()
