@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import logging
 import json
 import sys
@@ -272,6 +273,9 @@ def talk(
         decide = _announce_local if hands_free else _confirm
         if hands_free:
             console.print("Automatic local actions enabled. Commands can change data without review. Ctrl+C stops this session.")
+        if os.getenv("WAJEEHA_PRELOAD") == "1":
+            from brain.warmup import start
+            start(config.llm.providers["ollama"])
         brain = await _build_orchestrator(config, confirm_plan=decide)
         computer = Computer(decide, getattr(brain, "_audit", None), config.computer)
         try:
@@ -280,7 +284,7 @@ def talk(
             await computer.close()
 
     async def dialog(brain, computer):
-        console.print("Type /computer for controls, /pause to disable them.")
+        console.print("Type /help for commands, /memory for saved preferences, /pause to disable computer controls.")
         listener = detector = None
         warmed = False
         voice_prepared = False
@@ -310,6 +314,19 @@ def talk(
                     goal = console.input("you> ").strip()
                 except EOFError:
                     return
+                if goal.startswith("/forget"):
+                    from brain.preferences import action, FIELDS
+                    if not action(goal):
+                        console.print(Text("Use /forget followed by one of " + ", ".join(FIELDS)))
+                        continue
+                if goal == "/help":
+                    console.print(Text(
+                        "/chat  Silent chat     /voice  Hey Wajeeha     /talk  Push to talk\n"
+                        "/memory  Saved preferences     /forget name  Remove name     /undo  Undo last change\n"
+                        "/computer  Controls     /pause  Disable controls     /quit  Exit\n"
+                        "Try ‘My name is Sam’, ‘I prefer short answers’, or ‘اردو میں جواب دیا کرو’."
+                    ))
+                    continue
                 if goal in {"/quit", "/exit"}:
                     return
                 if goal in {"/chat", "/voice", "/talk"}:

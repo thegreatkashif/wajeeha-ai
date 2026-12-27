@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from PySide6.QtCore import QLockFile, QStandardPaths
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QStyle, QSystemTrayIcon
 
@@ -49,5 +50,17 @@ if "--check" in sys.argv:
     sys.exit(0)
 if not tray.isSystemTrayAvailable():
     sys.exit("No system tray is available in this session.")
+
+lock = QLockFile(QStandardPaths.writableLocation(QStandardPaths.RuntimeLocation) + "/wajeeha-tray.lock")
+if not lock.tryLock(0):
+    sys.exit(0)
+
+
+def activate(reason):
+    if reason == QSystemTrayIcon.ActivationReason.Trigger:
+        launch("wajeeha-chat")
+
+
+tray.activated.connect(activate)
 tray.show()
 sys.exit(app.exec())

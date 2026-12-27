@@ -169,12 +169,17 @@ class OllamaProvider(LLMProvider):
             options["think"] = False
         return options
 
-    async def stream_reply(self, goal, history):
-        messages = [{"role": "system", "content": (
-            "You are Wajeeha. Match the user's English, Urdu or mix of both. Write Urdu in Urdu script, including when the user types Roman Urdu. Preserve English words in Latin script and use natural Pakistani phrasing. Lead with a short, direct answer in 3 to 8 words. "
-            "Use one more sentence if needed, "
-            "unless asked for detail. No tools or live data. Never claim actions."
-        )}]
+    async def stream_reply(self, goal, history, *, preferences=""):
+        system = (
+            "You are Wajeeha. Answer accurately. Start with a short sentence. "
+            "No tools, actions or live data. "
+            "Write Urdu in Urdu script and English in Latin script. "
+        )
+        if not preferences:
+            system += "Match the user's language, including mixed speech. Be concise unless asked for detail."
+        else:
+            system += preferences
+        messages = [{"role":"system","content":system}]
         for turn in history:
             messages.append({**turn, "content": turn["content"][:1000]})
         messages.append({"role": "user", "content": goal})

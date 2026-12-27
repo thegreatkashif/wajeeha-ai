@@ -2,4 +2,5 @@
 set -eu
 cd "$(dirname -- "$0")/.."
 if [[ -f data/hands-free ]]; then set -- --hands-free "$@"; fi
+export WAJEEHA_PRELOAD="${WAJEEHA_PRELOAD:-1}"
 exec .venv/bin/python cli.py talk "$@"

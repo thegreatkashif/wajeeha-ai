@@ -1,6 +1,7 @@
 """Fast paths for unambiguous local requests. Dispatch through normal policy."""
 
 import re
+from brain import preferences
 from brain.planner import Plan, PlanStep
 
 
@@ -11,6 +12,8 @@ def local_plan(goal, agents):
                 goal=goal, steps=[PlanStep(agent=agent, tool=tool, instruction=instruction)]
             )
 
+    if request := preferences.action(goal):
+        return call("memory", *request)
     text = goal.strip().rstrip("?.!")
     if text.lower() in {
         "daily briefing",

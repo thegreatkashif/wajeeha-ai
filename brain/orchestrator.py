@@ -9,6 +9,7 @@ from brain.local_plan import local_plan
 from brain.planner import Plan, Planner
 from brain.audit import Audit
 from brain.undo import Undo
+from brain import preferences
 from brain.registry import Registry, Tier
 from brain.quick import conversational, quick_answer, greeting_answer
 from memory.long_term import LongTermMemory
@@ -87,11 +88,17 @@ class Orchestrator:
         history = self._short_term.as_llm_messages(limit=6)
 
         direct = local_plan(goal, self._agents)
-        if not direct and on_token and conversational(goal):
+        followup = goal.casefold().strip(" !?.؟۔") in {
+            "tell me more", "go on", "explain more", "why", "give me an example",
+            "make it shorter", "in urdu", "in english", "مزید بتاؤ", "کیوں", "مثال دو",
+        }
+        if not direct and on_token and (conversational(goal) or (followup and history)):
             provider = self._llm.get()
             if hasattr(provider, "stream_reply"):
                 parts = []
-                async for token in provider.stream_reply(goal, history):
+                style = preferences.guidance(self._long_term) if "memory" in self._agents else ""
+                stream = provider.stream_reply(goal, history, preferences=style) if style else provider.stream_reply(goal, history)
+                async for token in stream:
                     parts.append(token)
                     on_token(token)
                 answer = "".join(parts).strip()
@@ -108,7 +115,9 @@ class Orchestrator:
             memory_context=memory_context,
             conversation_history=history,
         )
-        self._short_term.add_user(goal)
+        private_memory = bool(direct and direct.steps[0].agent == "memory")
+        if not private_memory:
+            self._short_term.add_user(goal)
         logger.info("Prepared plan with %d steps", len(plan.steps))
 
         if not plan.steps:
@@ -135,13 +144,16 @@ class Orchestrator:
                 if self._audit:
                     self._audit.log("denied")
                 answer = "Cancelled. No steps ran."
-                self._short_term.add_assistant(answer)
+                if not private_memory:
+                    self._short_term.add_assistant(answer)
                 return answer
 
         step_summary = await self._execute_plan(plan)
         # A plan is a prediction, not evidence. Report actual tool results
         # rather than letting a pre-execution response claim success.
         final_summary = step_summary
+        if private_memory:
+            return preferences.display(goal, final_summary) if on_token else final_summary
         self._short_term.add_assistant("[untrusted tool result] " + final_summary[:1800])
         self._semantic.add(f"Goal: {goal}", metadata={"kind": "goal_log"})
         return final_summary

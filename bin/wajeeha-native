@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -eu
+cd -- "$(dirname -- "$(readlink -f -- "$0")")/.."
+mode=${1:-chat}
+if (( $# )); then shift; fi
+case "$mode" in
+    chat) target=wajeeha-chat ;;
+    voice|wake) target=wajeeha-wake ;;
+    talk) target=wajeeha ;;
+    studio) exec bin/wajeeha-studio "$@" ;;
+    web) exec bin/wajeeha-lan "$@" ;;
+    stop) exec .venv/bin/python cli.py stop ;;
+    help|-h|--help) echo "wajeeha [chat | voice | talk | studio | web | stop]"; exit ;;
+    *) echo "Use wajeeha help to see launch options." >&2; exit 2 ;;
+esac
+if command -v systemctl >/dev/null && systemctl --user is-enabled --quiet hermes-local-ollama.service 2>/dev/null; then
+    systemctl --user start hermes-local-ollama.service || true
+fi
+exec "bin/$target" "$@"

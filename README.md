@@ -4,7 +4,33 @@ A personal, self-hosted AI assistant that plans, remembers, controls a
 smart home, writes/runs code in a workspace with file-path checks and shell confirmations, and supports
 push-to-talk and wake-word conversations on Linux.
 
-Runs across two machines you already own instead of a single server:
+## Native Linux quick start
+
+With the native environment and Ollama model installed, run `bin/install-native`
+once. It installs a Desktop shortcut and a command in `~/.local/bin`. On KDE
+use `bin/install-native --tray` to also start the tray at login. Disable it in
+KDE Autostart. The tray leaves the microphone off. Click it for chat or
+right-click for voice, Studio and session controls.
+
+| Command | Opens |
+| --- | --- |
+| `wajeeha` | Private local chat |
+| `wajeeha voice` | Hey Wajeeha |
+| `wajeeha talk` | Push to talk |
+| `wajeeha studio` | Voice Studio |
+| `wajeeha web` | Separate shared chat server on loopback |
+
+In chat, type `/help` for controls. Try “My name is Sana”, “I prefer brief
+answers”, “اردو میں جواب دیا کرو” or “Actually, my name is Sara”. Names,
+favorite colors and foods, preferred answer length and language can persist
+in the local user facts database. Use `/memory` to inspect user facts,
+`/forget name` to delete a field or `/undo` to reverse the latest edit.
+The streaming chat prompt uses approved language and length settings.
+These preferences do not retrain model weights. The shared browser chat
+has no access to them. Local launchers preload Ollama in the background.
+Set `WAJEEHA_PRELOAD=0` to disable this.
+
+## Architecture
 a laptop does the thinking, a small home server does the always-on chores.
 
 ```mermaid
