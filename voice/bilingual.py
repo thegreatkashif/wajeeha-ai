@@ -1,0 +1,170 @@
+"""On-device English/Urdu speaker conditioning with OmniVoice."""
+
+import io
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import wave
+from typing import NamedTuple
+
+ROOT = Path("data/omnivoice")
+MODEL = "omnivoice-base-Q4_K_M.gguf"
+CODEC = "omnivoice-tokenizer-Q4_K_M.gguf"
+PREVIEW = "Good morning, Kashif! آج آپ کا دن کیسا گزر رہا ہے؟"
+RATE = 24000
+
+
+class Example(NamedTuple):
+    emotion: str
+    transcript: str
+    codes: bytes
+
+
+def available():
+    return all((ROOT / f).is_file() for f in (MODEL, CODEC, "omnivoice-tts", "omnivoice-codec"))
+
+
+def language(text):
+    urdu = any("\u0600" <= c <= "\u06ff" and c.isalpha() for c in text)
+    if not urdu:
+        return "en"
+    return "mixed" if re.search("[a-zA-Z]", text) else "ur"
+
+
+def emotion(text):
+    for name, pattern in (
+        (
+            "Caring",
+            r"\b(sorry|hurt|worried|hard day|here for you|take care|rest|stress)\b|افسوس|پریشان|خیال رکھ|آرام",
+        ),
+        (
+            "Serious",
+            r"\b(warning|urgent|danger|important|failed|careful)\b|ضروری|خطر|خبردار|احتیاط",
+        ),
+        ("Playful", r"\b(haha|joke|kidding|guess what|funny)\b|مذاق|لطیفہ|😂"),
+        ("Excited", r"\b(amazing|congratulations|fantastic|incredible|wow)\b|مبارک|زبردست|🎉"),
+        ("Happy", r"\b(great|happy|lovely|wonderful|good morning|glad)\b|خوش|بہت خوب|صبح بخیر|😊"),
+        ("Calm", r"\b(sleep|relax|quiet|breathe|good night)\b|شب بخیر|سکون|نیند"),
+    ):
+        if re.search(pattern, text, re.I):
+            return name
+    return "Natural"
+
+
+def choose(examples, text):
+    style, lang = emotion(text), language(text)
+
+    words = set(re.findall(r"\w+", text.casefold()))
+
+    def score(ex):
+        spoken = set(re.findall(r"\w+", ex.transcript.casefold()))
+        similarity = len(words & spoken) / max(1, len(words | spoken))
+        return (
+            ex.emotion == style,
+            ex.emotion == "Natural",
+            language(ex.transcript) == lang,
+            language(ex.transcript) == "mixed",
+            similarity,
+            -len(ex.codes),
+        )
+
+    return max(examples, key=score)
+
+
+def workdir():
+    return tempfile.TemporaryDirectory(dir="/dev/shm" if os.access("/dev/shm", os.W_OK) else None)
+
+
+def run(args, data=b""):
+    try:
+        subprocess.run(
+            [str(ROOT / args[0]), *args[1:]],
+            input=data,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=240,
+        )
+    except subprocess.SubprocessError as exc:
+        raise RuntimeError("Local bilingual voice generation failed.") from exc
+
+
+def transcribe(pcm, listener=None):
+    from voice.multilingual import WhisperListener
+
+    if listener is None:
+        listener = WhisperListener(Path("data/whisper-large-v3"), "auto")
+    data = subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-f",
+            "s16le",
+            "-ar",
+            "24000",
+            "-i",
+            "pipe:0",
+            "-ar",
+            "16000",
+            "-f",
+            "s16le",
+            "pipe:1",
+        ],
+        input=pcm,
+        capture_output=True,
+        timeout=15,
+        check=True,
+    ).stdout
+    return listener.transcribe(data)
+
+
+def encode(pcm, transcript, style="Natural"):
+    transcript = " ".join(transcript.split())
+    if not transcript or len(transcript) > 1000:
+        raise ValueError("Could not identify the words. Add a matching text file or re-record.")
+    with workdir() as folder:
+        path = Path(folder) / "sample.wav"
+        with wave.open(str(path), "wb") as wav:
+            wav.setparams((1, 2, RATE, 0, "NONE", "NONE"))
+            wav.writeframes(pcm)
+        run(["omnivoice-codec", "--model", ROOT / CODEC, "-i", path])
+        return Example(style, transcript, path.with_suffix(".rvq").read_bytes())
+
+
+def synthesize(text, example):
+    lang = language(text)
+    with workdir() as folder:
+        directory = Path(folder)
+        ref = directory / "sample.rvq"
+        caption = directory / "words.txt"
+        out = directory / "generated.wav"
+        ref.write_bytes(example.codes)
+        caption.write_text(example.transcript, encoding="utf8")
+        args = [
+            "omnivoice-tts",
+            "--model",
+            ROOT / MODEL,
+            "--codec",
+            ROOT / CODEC,
+            "--ref-rvq",
+            ref,
+            "--ref-text",
+            caption,
+            "--steps",
+            "8" if lang == "en" else "12",
+            "--seed",
+            "42",
+            "-o",
+            out,
+        ]
+        if lang != "mixed":
+            args.extend(["--lang", lang])
+        run(args, " ".join(text.split()).encode())
+        data = out.read_bytes()
+        with wave.open(io.BytesIO(data)) as audio:
+            if audio.getnframes() < 1200:
+                raise RuntimeError("Empty synthesis")
+        return data

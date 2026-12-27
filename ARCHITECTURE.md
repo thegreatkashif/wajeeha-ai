@@ -42,3 +42,15 @@ imports neither. It streams text from one configured Ollama chat endpoint,
 accepts up to two active requests and limits message size and history.
 Docker packages only that server and its single-page client. Compose
 adds an internal Ollama service and one model initialization job.
+
+## Voice Studio
+
+The loopback studio accepts consenting single takes or imports a fixed set of
+Desktop folders. The folder importer decodes local media with FFmpeg, checks
+levels and duration, transcribes with local Whisper or reads supplied text,
+and encodes reference tokens with the OmniVoice codec. Successful examples
+are saved together with a new active profile. Failed batches keep the previous
+voice. One profile can supply English, Urdu and mixed-script utterances.
+Simple phrase rules guide emotion selection. A multilingual synthesis call
+handles code switching within the utterance. Before playing audio the speech
+session rechecks the active profile. The default speech engines remain available.

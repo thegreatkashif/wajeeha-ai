@@ -71,6 +71,9 @@ def speak(answer: str) -> None:
     from config.settings import get_config
     from voice.multilingual import segments
     from voice.optional_clone import try_clone
+    from voice.studio_voice import play
+    if play(text):
+        return
     if re.search(r"[\u0600-\u06ff]", text):
         for language, phrase in segments(text):
             play_command(["espeak-ng", "-v", language, "--stdin"], input=phrase,

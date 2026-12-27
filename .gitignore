@@ -24,3 +24,11 @@ deploy/home-server/storage/
 backups/
 .mypy_cache/
 .ruff_cache/
+
+# Voice Studio source clips and derived voice tokens
+Wajeeha Voice Samples/
+*.m4a
+*.ogg
+*.opus
+*.webm
+*.rvq

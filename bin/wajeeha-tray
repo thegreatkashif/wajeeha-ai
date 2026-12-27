@@ -28,6 +28,7 @@ def launch(name):
 for label, name in [
     ("Chat and computer control", "wajeeha-chat"),
     ("Voice", "wajeeha"),
+    ("Voice Studio", "wajeeha-studio"),
     ("Hey Wajeeha", "wajeeha-wake"),
     ("Urdu", "wajeeha-urdu"),
     ("Dashboard", "wajeeha-dashboard"),

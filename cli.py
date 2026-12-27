@@ -252,7 +252,7 @@ def talk(
     headless: bool = typer.Option(False, "--headless", help="Use an invisible Chromium window."),
     hands_free: bool = typer.Option(False, "--hands-free/--review", help="Announce local actions and proceed without interactive confirmation."),
     chat_only: bool = typer.Option(False, "--chat", help="Start in silent text chat."),
-    language: str = typer.Option("en", "--language", help="en, ur or auto"),
+    language: str = typer.Option("", "--language", help="en, ur or auto. Defaults to auto with local Whisper."),
     pause_ms: int = typer.Option(380, min=200, max=2000, help="Silence before ending a turn."),
     wake: bool = typer.Option(False, "--wake", help="Listen locally for Hey Wajeeha until Ctrl+C."),
 ) -> None:
@@ -416,6 +416,9 @@ def talk(
 
     # A blocking microphone read cannot observe asyncio task cancellation.
     # Let Ctrl+C interrupt it immediately, so the recorder closes in finally.
+    if not language:
+        from importlib.util import find_spec
+        language = "auto" if Path("data/whisper-large-v3/model.bin").is_file() and find_spec("faster_whisper") else "en"
     if language not in {"en","ur","auto"}:
         raise typer.BadParameter("Choose en, ur or auto.")
     if wake and chat_only:
