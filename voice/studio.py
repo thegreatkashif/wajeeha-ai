@@ -6,11 +6,11 @@ import time
 import webbrowser
 from pathlib import Path
 from aiohttp import web
-from voice import studio_voice as voice, samples, bilingual
+from voice import studio_voice as voice, samples, bilingual, speech_cache
 import subprocess
 
 
-def application(token, root=None):
+def application(token, root=None, *, prewarm=False):
     root = root or samples.folder()
     progress = {}
     pending = {}
@@ -61,6 +61,7 @@ def application(token, root=None):
                 "bilingual": bilingual.available(),
                 "count": sum(1 for _ in samples.files(root)),
                 "progress": dict(progress),
+                "speech": speech_cache.progress(),
             }
         )
 
@@ -80,6 +81,8 @@ def application(token, root=None):
             progress.update(done=0, total=0, style="")
             try:
                 report = await asyncio.to_thread(samples.train, root, progress)
+                if prewarm:
+                    speech_cache.start()
                 return web.json_response(report)
             finally:
                 progress.clear()
@@ -143,6 +146,8 @@ def application(token, root=None):
             voice.change(action, data["id"])
         else:
             raise web.HTTPBadRequest()
+        if prewarm and action in ("save", "use"):
+            speech_cache.start()
         return await status(request)
 
     app.router.add_get("/", home)
@@ -158,7 +163,8 @@ def application(token, root=None):
 async def main():
     samples.create(samples.folder())
     token = secrets.token_urlsafe(32)
-    runner = web.AppRunner(application(token), access_log=None)
+    speech_cache.start()
+    runner = web.AppRunner(application(token, prewarm=True), access_log=None)
     await runner.setup()
     try:
         site = web.TCPSite(runner, "127.0.0.1", 0)

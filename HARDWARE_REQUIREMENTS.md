@@ -54,6 +54,14 @@ less than 1 MB. The studio is independent of the Docker chat service.
 OmniVoice Q4_K_M and its codec use about 660 MB of weights. Allow 2 GB free
 for download and native builds, plus 3 GB for local Whisper large-v3.
 16 GB RAM is recommended with local chat. On the i7-1165G7 test host,
-short English synthesis took about 15 seconds and Urdu or mixed speech about
+short CPU English synthesis took about 15 seconds and Urdu or mixed speech about
 24–27 seconds with a synthetic reference. Timing depends on clip length and
 system load. Automatic transcription adds work during profile creation.
+
+On the same host with Intel Iris Xe and a warm Vulkan driver cache, a
+short English test took 7.2 seconds and Urdu took 12.5 seconds. Cold English
+took 14.7 seconds. Urdu and mixed speech disable Vulkan FP16 because the
+Urdu sample transcribed more accurately at higher precision. With synthetic
+references and prepared greetings, median time from text to player handoff
+was about 1 ms across 15 trials per language. This excludes recording,
+transcription, reasoning, initial preparation and hardware playback latency.

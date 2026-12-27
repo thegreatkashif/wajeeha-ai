@@ -1,16 +1,19 @@
-"""Explicit CPU installation for the native Linux voice studio."""
+"""CPU and optional Vulkan installation for the native Linux voice studio."""
 
+import argparse
 import hashlib
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 from urllib.request import urlopen
-from voice.bilingual import ROOT, MODEL, CODEC
+from voice.bilingual import ROOT, MODEL, CODEC, VULKAN
 from voice.samples import folder, create
 
 REV = "c86095415d1b5d7983f8892799e0992a9dbce5e9"  # pragma: allowlist secret - public Git commit ID
-WEIGHTS = "017094167b5c9ed565a5076ac9b3b93c5ecf5c73"  # pragma: allowlist secret - public Git commit ID
+WEIGHTS = (
+    "017094167b5c9ed565a5076ac9b3b93c5ecf5c73"  # pragma: allowlist secret - public Git commit ID
+)
 DIGESTS = {
     MODEL: "4836ba5affcb83c04d08b3e96b6e48ac839947ee3864188739807b68e0e159c6",  # pragma: allowlist secret - SHA256
     CODEC: "988fc32bc699bce361c44e9af8383be9811960441f293eb5ab4ec6bf6386378d",  # pragma: allowlist secret - SHA256
@@ -22,7 +25,7 @@ def verified(path, digest):
         return hashlib.file_digest(f, "sha256").hexdigest() == digest
 
 
-def install():
+def install(vulkan=False):
     ROOT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
         work = Path(tmp)
@@ -49,22 +52,32 @@ def install():
         )
         command("git", "checkout", "--detach", REV)
         command("git", "submodule", "update", "--init", "--depth", "1")
-        command(
-            "cmake",
-            "-S",
-            ".",
-            "-B",
-            "build",
-            "-DCMAKE_BUILD_TYPE=Release",
-            "-DBUILD_SHARED_LIBS=OFF",
-        )
-        binaries = ["omnivoice-tts", "omnivoice-codec"]
-        command("cmake", "--build", "build", "-j", "4", "--target", *binaries)
-        for name in binaries:
-            (src / "build" / name).replace(ROOT / name)
+
+        def build(directory, gpu, binaries):
+            command(
+                "cmake",
+                "-S",
+                ".",
+                "-B",
+                directory,
+                "-DCMAKE_BUILD_TYPE=Release",
+                "-DBUILD_SHARED_LIBS=OFF",
+                "-DGGML_VULKAN=" + ("ON" if gpu else "OFF"),
+            )
+            command("cmake", "--build", directory, "-j", "4", "--target", *binaries)
+            for name in binaries:
+                (src / directory / name).replace(ROOT / (VULKAN if gpu else name))
+
+        build("build", False, ["omnivoice-tts", "omnivoice-codec"])
+        if vulkan:
+            build("gpu", True, ["omnivoice-tts"])
         shutil.copyfile(src / "LICENSE", ROOT / "LICENSE.omnivoice.cpp")
     create(folder())
 
 
 if __name__ == "__main__":
-    install()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--vulkan", action="store_true", help="also build GPU synthesis for Vulkan0"
+    )
+    install(parser.parse_args().vulkan)

@@ -92,10 +92,15 @@ from server memory after ten minutes. Close the tab to release browser audio.
 Deletion removes a profile from Wajeeha. It cannot recall audio already played,
 exported or copied. An imported original remains wherever the speaker stored it.
 
-Folder training reads all supported clips in the sample folder and its seven
-emotion subfolders. Use a single speaker with permission for both languages.
+Folder training reads all supported clips in the sample folder and its nine
+style folders. Romantic and Sexy require permission from an adult speaker
+for those styles and are saved as separately selectable profiles. Use a single speaker with permission for both languages.
 Keep personal data out of transcripts. Stored examples include speech tokens
 and transcripts. Treat these as private as the original recordings. Deleting
 a profile also removes its derived examples. The Desktop folder is outside
 the repository and its files remain until the owner removes them. Temporary
 synthesis files use a private directory under /dev/shm where available.
+
+Studio stores generated audio for a fixed list of common phrases alongside
+the profile. Deleting the profile deletes those clips. The speech cache keeps
+other generated replies in process memory only, up to 64 entries or 16 MiB.

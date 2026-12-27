@@ -10,7 +10,7 @@ from brain.planner import Plan, Planner
 from brain.audit import Audit
 from brain.undo import Undo
 from brain.registry import Registry, Tier
-from brain.quick import conversational, quick_answer
+from brain.quick import conversational, quick_answer, greeting_answer
 from memory.long_term import LongTermMemory
 from memory.semantic import DisabledSemanticMemory, SemanticMemory
 from memory.short_term import ShortTermMemory
@@ -78,19 +78,7 @@ class Orchestrator:
     async def handle_goal(self, goal: str, *, on_token: Callable[[str], None] | None = None) -> str:
         answer = quick_answer(goal, set(self._agents))
         if on_token and not answer:
-            greeting = goal.lower().strip().rstrip("!.?")
-            if greeting in {"are you there", "can you hear me", "are you listening"}:
-                answer = "I'm here. What's on your mind?"
-            elif greeting == "how are you":
-                answer = "I'm doing well. How are you?"
-            elif greeting == "good morning":
-                answer = "Good morning!"
-            elif greeting == "good night":
-                answer = "Good night. Sleep well."
-            elif greeting in {"hi", "hey", "hello", "hello wajeeha"}:
-                answer = "Hi! What can I help you with?"
-            elif greeting in {"thanks", "thank you"}:
-                answer = "You're welcome."
+            answer = greeting_answer(goal)
         if answer:
             self._short_term.add_user(goal)
             self._short_term.add_assistant(answer)
