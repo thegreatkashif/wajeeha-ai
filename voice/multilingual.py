@@ -23,15 +23,18 @@ class WhisperListener:
         samples = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
         if not samples.size or np.max(np.abs(samples)) < 0.005:
             return ""
-        parts, _ = self.model.transcribe(
-            samples,
-            language=self.language,
+        options = dict(
             beam_size=2,
             condition_on_previous_text=False,
             vad_filter=True,
             vad_parameters={"min_silence_duration_ms": 420},
             temperature=0.0,
         )
+        parts, info = self.model.transcribe(samples, language=self.language, **options)
+        # Short spoken Urdu can be classified as Hindi. Decode in Urdu script
+        # before consuming Whisper's lazy segment iterator.
+        if self.language is None and info.language == "hi":
+            parts, _ = self.model.transcribe(samples, language="ur", **options)
         return " ".join(s.text.strip() for s in parts if s.no_speech_prob < 0.65).strip()
 
     def decode_live(self, source, seconds, prefix=b""):

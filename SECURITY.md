@@ -91,3 +91,11 @@ application backup. It is not separately encrypted. Unsaved references expire
 from server memory after ten minutes. Close the tab to release browser audio.
 Deletion removes a profile from Wajeeha. It cannot recall audio already played,
 exported or copied. An imported original remains wherever the speaker stored it.
+
+Folder training reads all supported clips in the sample folder and its seven
+emotion subfolders. Use a single speaker with permission for both languages.
+Keep personal data out of transcripts. Stored examples include speech tokens
+and transcripts. Treat these as private as the original recordings. Deleting
+a profile also removes its derived examples. The Desktop folder is outside
+the repository and its files remain until the owner removes them. Temporary
+synthesis files use a private directory under /dev/shm where available.

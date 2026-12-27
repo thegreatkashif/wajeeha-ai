@@ -31,26 +31,45 @@ laptop).
 
 ## Voice Studio
 
-Open **Wajeeha Voice Studio** from the KDE menu or run `bin/wajeeha-studio`.
-The speaker should operate the studio herself.
+1. Open **Wajeeha Voice Studio** from KDE or run `bin/wajeeha-studio`.
+   Click **Open folder**. The app creates **Desktop → Wajeeha Voice Samples**
+   with a recording guide. Put 6–20 second clips of one consenting speaker
+   in Natural, Happy, Excited, Caring, Calm, Playful or Serious. Start with
+   one Natural clip. For better pronunciation, include both English and Urdu.
+2. Confirm the speaker's permission for both languages. Click **Train voice**.
+   Wajeeha checks and transcribes each clip locally, encodes the examples,
+   and activates a new profile. Use **Refresh** if the clip count is stale.
+   Optional UTF-8 sidecars such as take1.txt supply the words for take1.wav.
+3. Click **Listen in both languages**. To try a different set, add more clips
+   and train again. **Use** switches profiles. **Delete** removes a profile.
+   Desktop originals remain under your control.
 
-1. Read the consent statement, tick the box and choose **Start recording**.
-   Read the script naturally in a quiet room for about 10 seconds, then stop.
-   The studio also accepts a 6–20 second recording from the speaker.
-2. Listen to the take and the synthetic English preview. Choose **Record again**
-   to retry. The preview expires after ten minutes.
-3. Optionally name the profile and choose **Use this voice**. Local voice
-   conversations pick up the change on the next English reply. Select
-   **Default voice** to switch back or **Delete** to remove a saved profile.
+Training here builds a bank of speaker references without updating neural
+weights. It uses keywords to select a delivery and prefers a matching language
+within each style. It cannot guarantee the intended emotion or pronunciation.
+Mixed English and Urdu text goes through one synthesis call per spoken chunk.
+Use Urdu script for Urdu and Latin letters for English. The wake phrase stays
+in English. A single clip can also be recorded or imported directly in Studio.
 
-Close the launch terminal when finished. The studio runs on this computer,
-separately from shared chat. English synthesis uses the reference directly.
-No training job is needed. Urdu and mixed-script responses keep the existing
-Urdu-capable speech path. Results depend on recording quality.
+### Installation on a fresh Linux host
 
-On a fresh installation with the voice dependencies installed, run
-`.venv/bin/python -m voice.setup_models --studio` to download the CPU voice
-model and `bin/install-wajeeha-studio` to add the desktop menu shortcut.
+Install Git, CMake, a C++17 compiler, FFmpeg and ALSA utilities. Install
+requirements-voice.txt and requirements-urdu.txt in the project environment.
+Set up local Whisper as described below. Then run
+
+```bash
+.venv/bin/python -m voice.setup_bilingual
+bin/install-wajeeha-studio
+bin/wajeeha-studio
+```
+
+This downloads about 660 MB of [quantized weights](https://huggingface.co/Serveurperso/OmniVoice-GGUF)
+and builds [omnivoice.cpp](https://github.com/ServeurpersoCom/omnivoice.cpp)
+for the local CPU. Review the [upstream OmniVoice terms](https://huggingface.co/k2-fsa/OmniVoice)
+and tokenizer terms before use. The selected model distribution is marked
+noncommercial. Models, runtime binaries and personal recordings stay local.
+
+For the optional English-only engine use `.venv/bin/python -m voice.setup_models --studio`.
 Pocket TTS by [Kyutai](https://github.com/kyutai-labs/pocket-tts) uses the
 [ONNX conversion](https://github.com/KevinAHM/pocket-tts-onnx-export)
 distributed in the [sherpa-onnx model release](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models).
@@ -276,7 +295,7 @@ CTranslate2 model, vocabulary, config, tokenizer and preprocessor in
 `data/whisper-large-v3`. Use `bin/wajeeha-wake --language ur` for Urdu
 or `--language auto` for multilingual recognition. The wake phrase stays in
 English. Whisper decodes after speech ends. English Vosk streams while
-you speak. Urdu script uses the eSpeak NG Urdu voice. Code switching and
+you speak. With a Studio profile, OmniVoice speaks both languages. Otherwise Urdu uses eSpeak NG. Local multilingual recognition is selected automatically when installed. Use --language en to force the faster English listener. Code switching and
 recognition can be imperfect. The optional headphone interruption path
 uses WebRTC VAD during conversational turns only and has no acoustic
 echo cancellation. Keep it off on loudspeakers.

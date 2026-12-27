@@ -6,10 +6,13 @@ import time
 import webbrowser
 from pathlib import Path
 from aiohttp import web
-from voice import studio_voice as voice
+from voice import studio_voice as voice, samples, bilingual
+import subprocess
 
 
-def application(token):
+def application(token, root=None):
+    root = root or samples.folder()
+    progress = {}
     pending = {}
     busy = asyncio.Lock()
 
@@ -26,6 +29,10 @@ def application(token):
             raise web.HTTPUnauthorized()
         try:
             response = await handler(request)
+        except (OSError, RuntimeError, subprocess.SubprocessError, ImportError) as exc:
+            raise web.HTTPServiceUnavailable(
+                text="Local voice engine unavailable. Check the voice installation."
+            ) from exc
         except ValueError as exc:
             raise web.HTTPBadRequest(text=str(exc)) from None
         response.headers.update(
@@ -48,8 +55,47 @@ def application(token):
 
     async def status(request):
         return web.json_response(
-            {"profiles": voice.profiles(), "ready": (voice.ROOT / "encoder.onnx").is_file()}
+            {
+                "profiles": voice.profiles(),
+                "ready": (voice.ROOT / "encoder.onnx").is_file() or bilingual.available(),
+                "bilingual": bilingual.available(),
+                "count": sum(1 for _ in samples.files(root)),
+                "progress": dict(progress),
+            }
         )
+
+    async def open_folder(request):
+        samples.create(root)
+        subprocess.Popen(
+            ["xdg-open", str(root)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
+        return web.json_response({"ok": True})
+
+    async def train(request):
+        if request.headers.get("X-Speaker-Consent") != "yes":
+            raise web.HTTPForbidden(text="Confirm the speaker's consent first.")
+        if busy.locked():
+            raise web.HTTPConflict(text="A voice job is already running.")
+        async with busy:
+            progress.update(done=0, total=0, style="")
+            try:
+                report = await asyncio.to_thread(samples.train, root, progress)
+                return web.json_response(report)
+            finally:
+                progress.clear()
+
+    async def listen(request):
+        if busy.locked():
+            raise web.HTTPConflict(text="A voice job is already running.")
+        row = voice.active()
+        if row is None:
+            raise ValueError("Select a saved profile first.")
+        async with busy:
+            result = await asyncio.to_thread(voice.profile_audio, row, bilingual.PREVIEW)
+            current = voice.active()
+            if not current or current["id"] != row["id"]:
+                raise ValueError("Profile changed.")
+            return web.Response(body=result, content_type="audio/wav")
 
     async def preview(request):
         if request.headers.get("X-Speaker-Consent") != "yes":
@@ -59,14 +105,23 @@ def application(token):
         async with busy:
             pcm = voice.prepare(await request.read())
             try:
-                result = await asyncio.to_thread(voice.render, voice.PREVIEW, pcm)
-            except (ImportError, RuntimeError, OSError) as exc:
+                examples = []
+                if bilingual.available():
+                    transcript = await asyncio.to_thread(bilingual.transcribe, pcm)
+                    example = await asyncio.to_thread(bilingual.encode, pcm, transcript)
+                    examples.append(example)
+                    result = await asyncio.to_thread(
+                        bilingual.synthesize, bilingual.PREVIEW, example
+                    )
+                else:
+                    result = await asyncio.to_thread(voice.render, voice.PREVIEW, pcm)
+            except (ImportError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
                 raise web.HTTPServiceUnavailable(
                     text="Voice engine unavailable. Check the Studio model installation."
                 ) from exc
             key = secrets.token_urlsafe(24)
             pending.clear()
-            pending[key] = (time.monotonic() + 600, pcm)
+            pending[key] = (time.monotonic() + 600, pcm, examples)
             asyncio.get_running_loop().call_later(600, pending.pop, key, None)
             return web.Response(body=result, content_type="audio/wav", headers={"X-Take": key})
 
@@ -83,7 +138,7 @@ def application(token):
                 if data.get("consent") is not True:
                     raise web.HTTPForbidden()
                 name = str(data.get("name", "")).strip()[:36] or "Wajeeha"
-                voice.change("save", name=name, pcm=take[1])
+                voice.change("save", name=name, pcm=take[1], examples=take[2])
         elif action in ("use", "delete") and type(data.get("id")) is int:
             voice.change(action, data["id"])
         else:
@@ -93,11 +148,15 @@ def application(token):
     app.router.add_get("/", home)
     app.router.add_get("/status", status)
     app.router.add_post("/preview", preview)
+    app.router.add_post("/folder", open_folder)
+    app.router.add_post("/train", train)
+    app.router.add_post("/listen", listen)
     app.router.add_post("/profile", edit)
     return app
 
 
 async def main():
+    samples.create(samples.folder())
     token = secrets.token_urlsafe(32)
     runner = web.AppRunner(application(token), access_log=None)
     await runner.setup()

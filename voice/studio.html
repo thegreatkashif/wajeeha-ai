@@ -47,18 +47,36 @@ h2{margin:24px 0 10px;font-size:19px;letter-spacing:-.4px}
 footer{padding:14px 0 32px;font-size:13px;color:var(--muted)}
 [hidden]{display:none!important}
 @media(max-width:490px){header{padding:14px 0}nav{font-size:13px;gap:5px}h1{margin-top:18px}.buttons{gap:4px}button{font-size:15px;padding:12px 16px}.profile strong{min-width:120px}}
+#folder h2{margin:0 0 6px}#folder .buttons{justify-content:flex-start}#report{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0 0;color:#78402e;font-size:14px}#report:empty{display:none}
+#folder{margin-bottom:16px}#count{font-size:14px;color:var(--muted)}
+summary{cursor:pointer;font-weight:600;padding:4px 0}details[open] summary{margin-bottom:16px}
+#previewSaved{margin:14px 0 0}#openFolder{white-space:nowrap}
+@media(max-width:490px){#folder .row{flex-wrap:wrap}#folder .buttons{gap:10px}}
 </style>
 <header><span class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span> Wajeeha</span><small>Private · On this computer</small></header>
 <main>
 <h1>Voice Studio</h1>
-<p class="muted">Give Wajeeha a familiar voice for English replies.</p>
+<p class="muted">One voice for English and Urdu · <span lang="ur" dir="rtl">ایک ہی آواز، دو زبانیں</span></p>
+<section id="folder" class="card">
+<div class="row"><h2>Train from recordings</h2><span id="count">Checking folder…</span></div>
+<p>Put clips from one speaker in <strong>Desktop → Wajeeha Voice Samples</strong>. Start with Natural. Add other emotions whenever you like.</p>
+<p class="muted">Use 6–20 second clips. English, Urdu or both in one recording work. Training creates and activates a new local voice profile.</p>
+<label><input type="checkbox" id="permission">The speaker has agreed to use these recordings for synthetic speech in English and Urdu on this computer.</label>
+<div class="buttons"><button class="primary" id="train" disabled>Train voice</button><button id="openFolder">Open folder</button><button class="link" id="refresh">Refresh</button></div>
+<p id="report" role="status" aria-live="polite"></p>
+</section>
+<h2>My voices</h2>
+<div id="profiles"></div>
+<button class="link" id="listen" hidden>Listen in both languages</button>
+<audio id="previewSaved" controls hidden></audio>
+<details class="card" style="margin-top:18px"><summary>Record or import a single clip</summary>
 <section class="card">
 <nav aria-label="Progress"><b class="current">1 &nbsp; Record</b><i></i><b>2 &nbsp; Listen</b><i></i><b>3 &nbsp; Use voice</b></nav>
 <section id="recordView">
 <div class="row"><small>Read aloud · 6–18 seconds</small><button id="next" class="link">New script</button></div>
-<blockquote id="script"></blockquote>
+<blockquote id="script" dir="auto"></blockquote>
 <div id="wave"><div id="meter" aria-hidden="true"></div><time id="clock">0:00</time></div>
-<label><input type="checkbox" id="consent">I’m the speaker. I agree to record my voice and let Wajeeha create and use a synthetic version of it on this computer.</label>
+<label><input type="checkbox" id="consent">I’m the speaker. I agree to record my voice for English and Urdu and let Wajeeha create and use a synthetic version of it on this computer.</label>
 <div class="buttons">
 <button disabled class="primary" id="record">● &nbsp; Start recording</button>
 <button disabled class="link" id="importBtn">Choose audio file</button>
@@ -73,19 +91,19 @@ footer{padding:14px 0 32px;font-size:13px;color:var(--muted)}
 </div>
 <div class="buttons"><button class="primary" id="save" hidden>Use this voice</button><button id="retry">Record again</button></div>
 </section>
-<section id="done" hidden><strong>Your voice is active.</strong><p>Wajeeha will use it for the next English reply in local voice mode. You can close the studio now.</p><button id="again">Add another voice</button></section>
+<section id="done" hidden><strong>Your voice is active.</strong><p>Wajeeha will use it for the next reply in local voice mode. You can close the studio now.</p><button id="again">Add another voice</button></section>
 <p id="message" role="status" aria-live="polite"></p>
 </section>
-<h2>My voices</h2>
-<div id="profiles"></div>
-<footer>Only voices you save are kept. Delete a voice here to withdraw permission. Urdu replies use the existing Urdu voice.</footer>
+</details>
+<footer>Only voices you save are kept. Delete a voice here to withdraw permission. Original files stay in the Desktop folder.</footer>
 </main>
 <script>
 const $=s=>document.querySelector(s), token=location.hash.slice(1)||sessionStorage.getItem('key')||'';
 if(token){sessionStorage.setItem('key',token);history.replaceState(null,'','/')}
 const scripts=[
 "Hi, it’s Wajeeha. How was your day? I’ve been looking forward to hearing all about it. Let’s settle in and decide what to do next.",
-"Good morning! I hope you slept well. There’s plenty of time to get things done today, so let’s take it one step at a time.",
+"السلام علیکم، آپ کیسے ہیں؟ آج ہم سب سے پہلے کس کام پر توجہ دیں؟ میں آپ کی مدد کے لیے حاضر ہوں۔",
+"Good morning, Kashif! آج ہم کیا کریں؟ Let's take a look at your plans for the day.",
 "That’s a great idea! Let me think for a moment. We could start with something simple, see how it goes, and make it our own."
 ];
 let limit,index=0,take='',ready=false,rec,ctx,frame,start,stream,working=false;
@@ -103,13 +121,58 @@ async function api(path,body,headers={}){
   if(!response.ok)throw Error(response.status===401?'Reopen Voice Studio from the launcher.':(await response.text()).slice(0,170));
   return response;
 }
+let canTrain=false,training=false,hasVoice=false;
+function folderControls(){
+  $('#train').disabled=!canTrain||training||working||!!rec||!$('#permission').checked;
+  $('#listen').hidden=!hasVoice;
+  $('#listen').disabled=training||working||!!rec;
+  $('#permission').disabled=training;
+}
+$('#permission').onchange=folderControls;
+function report(text){$('#report').textContent=text}
+async function refresh(){
+  const data=await (await api('status')).json();status(data);return data;
+}
+$('#refresh').onclick=()=>refresh().catch(e=>report(e.message));
+window.addEventListener('focus',()=>{if(!training)$('#refresh').click()});
+$('#openFolder').onclick=()=>api('folder','{}').catch(e=>report(e.message));
+$('#train').onclick=async()=>{
+  training=true;controls();report('Preparing your voice…');
+  const timer=setInterval(async()=>{
+    try{const {progress:p}=await (await api('status')).json();
+    if(training&&p.total)report('Processing '+p.style+' · '+p.done+' of '+p.total+' complete')}catch{}
+  },1200);
+  try{
+    const data=await (await api('train','{}',{'X-Speaker-Consent':'yes'})).json();
+    $('#permission').checked=false;
+    const old=$('#previewSaved');old.pause();URL.revokeObjectURL(old.src);old.removeAttribute('src');old.hidden=true;old.load();
+    await refresh();
+    report('Voice ready · '+data.saved+(data.saved===1?' recording used.':' recordings used.')+(data.skipped.length?'\nSkipped '+data.skipped.length+': '+data.skipped.slice(0,5).join('\n'):''));
+  }catch(e){report(e.message)}
+  finally{clearInterval(timer);training=false;controls()}
+};
+$('#listen').onclick=async()=>{
+  training=true;controls();report('Generating a preview on this computer…');
+  try{
+    const response=await api('listen','{}');
+    const el=$('#previewSaved');URL.revokeObjectURL(el.src);
+    el.src=URL.createObjectURL(await response.blob());el.hidden=false;report('');
+    el.play().catch(()=>{});
+  }catch(e){report(e.message)}
+  finally{training=false;controls()}
+};
 function controls(){
-  const allowed=ready&&$('#consent').checked&&!working;
+  folderControls();
+  const allowed=ready&&!training&&$('#consent').checked&&!working;
   $('#record').disabled=!allowed;$('#importBtn').disabled=!allowed||!!rec;
   $('#consent').disabled=working||!!rec;$('#next').disabled=working||!!rec;
 }
 $('#consent').onchange=controls;
 function status(data){
+  canTrain=data.bilingual&&data.count>0;
+  hasVoice=data.bilingual&&data.profiles.some(p=>p.active);
+  $('#count').textContent=data.count+(data.count===1?' clip found':' clips found');
+  if(!data.bilingual)report('Bilingual model missing. Run .venv/bin/python -m voice.setup_bilingual');
   ready=data.ready; controls();
   if(!ready)msg('Install the studio model with .venv/bin/python -m voice.setup_models --studio');
   const list=$('#profiles');list.replaceChildren();
@@ -124,6 +187,7 @@ function status(data){
   }
 }
 async function edit(action,id){
+  const player=$('#previewSaved');player.pause();player.hidden=true;URL.revokeObjectURL(player.src);player.removeAttribute('src');player.load();
   try{
     const response=await api('profile',JSON.stringify({action,id,take,name:$('#name').value,consent:$('#consent').checked}),{'Content-Type':'application/json'});
     status(await response.json());

@@ -6,10 +6,11 @@ from voice import studio, studio_voice as voice
 
 async def test_studio_private_and_requires_consent(tmp_path, monkeypatch):
     monkeypatch.setattr(voice, "STORE", tmp_path)
+    monkeypatch.setattr(voice.bilingual, "available", lambda: False)
     monkeypatch.setattr(voice, "prepare", lambda data: data)
     render = Mock(return_value=b"wav")
     monkeypatch.setattr(voice, "render", render)
-    async with TestClient(TestServer(studio.application("secret"))) as c:
+    async with TestClient(TestServer(studio.application("secret", tmp_path))) as c:
         headers = {"Authorization": "Bearer secret"}
         assert (await c.get("/status")).status == 401
         assert (await c.post("/preview", headers=headers, data=b"x")).status == 403
@@ -51,6 +52,7 @@ def test_quality():
 
 def test_delete_before_playback(tmp_path, monkeypatch):
     monkeypatch.setattr(voice, "STORE", tmp_path)
+    monkeypatch.setattr(voice.bilingual, "available", lambda: False)
     voice.change("save", name="Test", pcm=b"synthetic")
 
     def deleted(*_):
@@ -72,6 +74,7 @@ def test_real_synthetic_reference(tmp_path, monkeypatch):
     if not (neural.ROOT / "model.int8.onnx").is_file():
         pytest.skip("requires synthetic voice fixture")
     monkeypatch.setattr(voice, "STORE", tmp_path)
+    monkeypatch.setattr(voice.bilingual, "available", lambda: False)
     reference = neural.render(
         "Hello. This is a test of the new local recording system. Let’s take a moment to check how it sounds. Today is a wonderful day to get started."
     )

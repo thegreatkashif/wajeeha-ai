@@ -45,9 +45,12 @@ adds an internal Ollama service and one model initialization job.
 
 ## Voice Studio
 
-voice.studio serves a token-protected loopback recorder. The browser sends
-24 kHz mono samples to a bounded preview endpoint. voice.studio_voice checks
-levels, trims silence, normalizes amplitude and conditions Pocket TTS on a
-single take. Only an explicit save writes a profile. The voice session checks
-the active profile at synthesis and again before playback. Default synthesis
-remains available when a profile is absent or the engine fails.
+The loopback studio accepts consenting single takes or imports a fixed set of
+Desktop folders. The folder importer decodes local media with FFmpeg, checks
+levels and duration, transcribes with local Whisper or reads supplied text,
+and encodes reference tokens with the OmniVoice codec. Successful examples
+are saved together with a new active profile. Failed batches keep the previous
+voice. One profile can supply English, Urdu and mixed-script utterances.
+Simple phrase rules guide emotion selection. A multilingual synthesis call
+handles code switching within the utterance. Before playing audio the speech
+session rechecks the active profile. The default speech engines remain available.

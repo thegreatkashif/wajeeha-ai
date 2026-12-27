@@ -1,10 +1,25 @@
 import subprocess
+import pytest
 from types import SimpleNamespace
 
 from typer.testing import CliRunner
 
 import cli
-from voice import session
+from voice import session, multilingual, studio_voice
+
+
+@pytest.fixture(autouse=True)
+def isolated_speech(monkeypatch, tmp_path):
+    # Tests stub the listener regardless of which local models are installed.
+    monkeypatch.setattr(multilingual, "WhisperListener", lambda path, language: session.Listener(path))
+    monkeypatch.setattr(studio_voice, "STORE", tmp_path / "studio")
+
+    def forbid_audio(*args, **kwargs):
+        raise AssertionError("Live microphone in a unit test")
+
+    monkeypatch.setattr(session, "microphone", forbid_audio)
+    monkeypatch.setattr(multilingual, "microphone", forbid_audio)
+
 
 
 def test_talk_skips_silence_and_shares_context(monkeypatch):

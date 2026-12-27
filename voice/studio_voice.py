@@ -1,6 +1,8 @@
-"""Local consented English references. Only saved profiles reach disk."""
+"""Local consented bilingual references. Only saved profiles reach disk."""
 
 import io
+import subprocess
+from voice import bilingual
 import sqlite3
 import threading
 import wave
@@ -22,9 +24,13 @@ def database():
     db.row_factory = sqlite3.Row
     try:
         db.execute("PRAGMA secure_delete=ON")
+        db.execute("PRAGMA foreign_keys=ON")
         db.execute("""CREATE TABLE IF NOT EXISTS profiles (
           id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, pcm BLOB NOT NULL,
           consented_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, active INTEGER NOT NULL)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS examples (
+          profile INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+          emotion TEXT NOT NULL,transcript TEXT NOT NULL,codes BLOB NOT NULL)""")
         with db:
             yield db
     finally:
@@ -36,14 +42,19 @@ def profiles():
         return [dict(r) for r in db.execute("SELECT id,name,active FROM profiles ORDER BY id DESC")]
 
 
-def change(action, key=0, name="", pcm=None):
+def save_examples(db, key, examples):
+    db.executemany("INSERT INTO examples VALUES (?,?,?,?)", [(key, *ex) for ex in examples])
+
+
+def change(action, key=0, name="", pcm=None, examples=()):
     with database() as db:
         if action == "delete":
             db.execute("DELETE FROM profiles WHERE id=?", (key,))
             return
         db.execute("UPDATE profiles SET active=0")
         if action == "save":
-            db.execute("INSERT INTO profiles(name,pcm,active) VALUES(?,?,1)", (name, pcm))
+            cursor = db.execute("INSERT INTO profiles(name,pcm,active) VALUES(?,?,1)", (name, pcm))
+            save_examples(db, cursor.lastrowid, examples)
         elif action == "use" and key:
             if not db.execute("UPDATE profiles SET active=1 WHERE id=?", (key,)).rowcount:
                 raise ValueError("This profile was removed. Reload the page.")
@@ -122,6 +133,30 @@ def active():
         ).fetchone()
 
 
+def profile_audio(row, text):
+    if not bilingual.available():
+        if bilingual.language(text) != "en":
+            raise RuntimeError("Bilingual voice model unavailable")
+        return render(text, row["pcm"])
+    with _lock:
+        with database() as db:
+            examples = [
+                bilingual.Example(*v)
+                for v in db.execute(
+                    "SELECT emotion,transcript,codes FROM examples WHERE profile=?", (row["id"],)
+                )
+            ]
+        if not examples:
+            examples = [bilingual.encode(row["pcm"], bilingual.transcribe(row["pcm"]))]
+            with database() as db:
+                if not db.execute(
+                    "SELECT 1 FROM profiles WHERE id=? AND active=1", (row["id"],)
+                ).fetchone():
+                    raise ValueError("Profile changed")
+                save_examples(db, row["id"], examples)
+        return bilingual.synthesize(text, bilingual.choose(examples, text))
+
+
 def play(text):
     from voice.interrupt import play_command
 
@@ -129,11 +164,19 @@ def play(text):
         row = active()
         if row is None:
             return False
-        audio = render(text, row["pcm"])
+        audio = profile_audio(row, text)
         current = active()
         if current and current["id"] == row["id"]:
             play_command(["aplay", "-q"], input=audio, check=True, timeout=120)
             return True
-    except (OSError, ImportError, RuntimeError, ValueError, sqlite3.Error):
+    except (
+        OSError,
+        ImportError,
+        RuntimeError,
+        ValueError,
+        sqlite3.Error,
+        subprocess.SubprocessError,
+        wave.Error,
+    ):
         pass
     return False

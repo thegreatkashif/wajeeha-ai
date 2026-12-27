@@ -48,3 +48,12 @@ sherpa-onnx. No NVIDIA runtime or XTTS installation is needed for this path.
 Use the host voice environment, a current browser with MediaRecorder and a
 microphone or a short local recording. Each stored mono reference uses
 less than 1 MB. The studio is independent of the Docker chat service.
+
+### Bilingual profiles
+
+OmniVoice Q4_K_M and its codec use about 660 MB of weights. Allow 2 GB free
+for download and native builds, plus 3 GB for local Whisper large-v3.
+16 GB RAM is recommended with local chat. On the i7-1165G7 test host,
+short English synthesis took about 15 seconds and Urdu or mixed speech about
+24–27 seconds with a synthetic reference. Timing depends on clip length and
+system load. Automatic transcription adds work during profile creation.
