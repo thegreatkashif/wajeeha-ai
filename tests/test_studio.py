@@ -73,7 +73,7 @@ def test_real_synthetic_reference(tmp_path, monkeypatch):
         pytest.skip("requires synthetic voice fixture")
     monkeypatch.setattr(voice, "STORE", tmp_path)
     reference = neural.render(
-        "Good morning. Let us check the new voice together. I hope everything is going well today. What shall we start with?"
+        "Hello. This is a test of the new local recording system. Let’s take a moment to check how it sounds. Today is a wonderful day to get started."
     )
     with wave.open(io.BytesIO(reference)) as wav:
         assert wav.getframerate() == voice.RATE
