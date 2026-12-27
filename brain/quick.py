@@ -35,6 +35,11 @@ def conversational(goal: str) -> bool:
                  r"workspace|project|run|execute|search|latest|today|currently|stored|saved|memory|password|calendar|"
                  r"weather|lights?|switch|turn|open|delete|write|update)\b", text):
         return False
+    # Stream clear Urdu knowledge questions through the same conversational path.
+    if re.search(r"میر[اےی]|آج|ابھی|موسم|وقت|فائل|پاس ورڈ|یاد رکھ|کھول|تلاش|کمپیوٹر|انٹرنیٹ|خبر|قیمت|روشنی|لائٹ", text):
+        return False
+    if re.search(r" (?:کیا (?:ہے|ہیں)|کیسے کام (?:کرتا|کرتی|کرتے) (?:ہے|ہیں)|کی وضاحت کریں)[؟۔]?$", text):
+        return True
     return bool(re.match(r"^(explain|why|how (?:does|do|did|is|are)|what (?:is|are|causes)|"
                          r"what's|who (?:is|was)|tell me (?:about|a joke)|define|compare) ", text))
 

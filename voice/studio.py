@@ -57,6 +57,7 @@ def application(token, root=None, *, prewarm=False):
         return web.json_response(
             {
                 "profiles": voice.profiles(),
+                "styles": voice.active_styles(),
                 "ready": (voice.ROOT / "encoder.onnx").is_file() or bilingual.available(),
                 "bilingual": bilingual.available(),
                 "count": sum(1 for _ in samples.files(root)),
@@ -94,7 +95,14 @@ def application(token, root=None, *, prewarm=False):
         if row is None:
             raise ValueError("Select a saved profile first.")
         async with busy:
-            result = await asyncio.to_thread(voice.profile_audio, row, bilingual.PREVIEW)
+            style = request.query.get("style")
+            if style and style not in voice.active_styles():
+                raise ValueError("Choose a recorded style for this profile.")
+            token = bilingual.turn_style.set(style or None)
+            try:
+                result = await asyncio.to_thread(voice.profile_audio, row, bilingual.PREVIEW)
+            finally:
+                bilingual.turn_style.reset(token)
             current = voice.active()
             if not current or current["id"] != row["id"]:
                 raise ValueError("Profile changed.")

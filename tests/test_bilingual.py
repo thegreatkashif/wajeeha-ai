@@ -43,6 +43,13 @@ async def test_folder_flow(tmp_path, monkeypatch):
         assert (await r.json())["saved"] == 2
         assert (await c.post("/listen", headers=headers)).status == 200
         assert fake.call_args.args[1].emotion == "Happy"
+        assert (await (await c.get("/status", headers=headers)).json())["styles"] == [
+            "Happy",
+            "Natural",
+        ]
+        assert (await c.post("/listen?style=Natural", headers=headers)).status == 200
+        assert fake.call_args.args[1].emotion == "Natural"
+        assert (await c.post("/listen?style=Romantic", headers=headers)).status == 400
         fake.reset_mock()
         played = Mock()
         monkeypatch.setattr(interrupt, "play_command", played)

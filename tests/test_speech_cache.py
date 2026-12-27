@@ -97,36 +97,79 @@ def test_ram_eviction_and_punctuation(synthesis, monkeypatch):
     assert greeting_answer("hello, run a command") is None
 
 
-def test_optional_styles_are_isolated_and_manual(synthesis, monkeypatch, tmp_path):
+def test_all_styles_train_in_parallel_and_switch_on_same_text(synthesis, monkeypatch, tmp_path):
+    from threading import Barrier
     from voice import samples
 
     root = tmp_path / "clips"
     samples.create(root)
-    monkeypatch.setattr(samples, "decode", lambda path: path.read_bytes())
+    rendezvous = Barrier(2, timeout=5)
+
+    def decode(path):
+        if path.parent.name in ("Natural", "Happy"):
+            rendezvous.wait()
+        return path.read_bytes()
+
+    monkeypatch.setattr(samples, "decode", decode)
     monkeypatch.setattr(b, "encode", lambda pcm, words, style: b.Example(style, words, pcm))
-    for style in ("Romantic", "Sexy"):
+    for style in samples.STYLES:
         (root / style / "sample.wav").write_bytes(style.encode())
         (root / style / "sample.txt").write_text("Hello سلام")
-    assert samples.train(root, {})["saved"] == 2
-    assert voice.active() is None
-    (root / "Natural/day.wav").write_bytes(b"day")
-    (root / "Natural/day.txt").write_text("Hello")
-    assert samples.train(root, {})["saved"] == 3
-    assert voice.active()["pcm"] == b"day"
+    assert samples.train(root, {}) == {"saved": 9, "skipped": []}
+    assert len(voice.profiles()) == 1
+    row = voice.active()
+    assert row["pcm"] == b"Natural"
     with voice.database() as db:
         assert (
-            db.execute(
-                "SELECT count(*) FROM examples WHERE profile=?", (voice.active()["id"],)
-            ).fetchone()[0]
-            == 1
+            db.execute("SELECT count(*) FROM examples WHERE profile=?", (row["id"],)).fetchone()[0]
+            == 9
         )
-    for profile in voice.profiles()[:2]:
-        voice.change("use", profile["id"])
-        for text in ("Hi", "سلام"):
-            assert (
-                voice.profile_audio(voice.active(), text)
-                == (profile["name"].split()[-1] + text).encode()
-            )
+    text = cache.PHRASES[0]
+    original = voice.profile_audio(row, text)
+    for style in samples.STYLES:
+        token = b.turn_style.set(style)
+        try:
+            for reply in (text, "سلام"):
+                assert voice.profile_audio(row, reply) == (style + reply).encode()
+        finally:
+            b.turn_style.reset(token)
+    assert voice.profile_audio(row, text) == original == b"Natural" + text.encode()
+
+
+@pytest.mark.parametrize(
+    "goal,style",
+    [
+        ("Speak romantically", "Romantic"),
+        ("Use a sexy voice", "Sexy"),
+        ("نرمی سے بولو", "Caring"),
+        ("پرسکون انداز میں بات کرو", "Calm"),
+        ("میں اداس ہوں", "Caring"),
+        ("Talk to me normally", "Natural"),
+        ("Explain how a microphone works", None),
+    ],
+)
+def test_turn_style(goal, style):
+    assert b.requested_style(goal) == style
+
+
+def test_automatic_styles():
+    assert b.emotion("I love you.") == "Romantic"
+    assert b.emotion("میری جان") == "Romantic"
+    assert b.emotion("A sensual whisper") == "Sexy"
+    clips = [b.Example("Sexy", "hello", b"a"), b.Example("Calm", "سلام", b"b")]
+    assert b.choose(clips, "hello").emotion == "Calm"
+
+
+def test_worker_crash_falls_back(tmp_path, monkeypatch):
+    from voice import resident
+
+    monkeypatch.setattr(b, "ROOT", tmp_path)
+    for name in (b.MODEL, b.CODEC):
+        (tmp_path / name).touch()
+    path = resident.binary()
+    path.write_text("#!/bin/sh\nexit 1\n")
+    path.chmod(0o700)
+    assert resident.render(b"hi", b.Example("Natural", "Hello", b"test"), "en") is None
 
 
 def test_vulkan_retry_preserves_parameters(tmp_path, monkeypatch):
@@ -174,3 +217,29 @@ async def test_prefetch_during_first_sentence():
     reply.token(" Welcome.")
     await reply.finish("آپ کیسے ہیں؟ Welcome.")
     assert spoken == ["آپ کیسے ہیں؟", "Welcome."]
+
+
+@pytest.mark.parametrize(
+    "first,tail", [("Yes, you can.", "Use a new folder."), ("جی ہاں۔", "ایک نیا فولڈر بنائیں۔")]
+)
+async def test_new_answer_starts_with_exact_prepared_sentence(synthesis, first, tail):
+    from voice.reply import Reply
+
+    row = activate(b"A")
+    cache.remember(row, first, b"ready")
+    spoken = []
+    reply = Reply(Mock(), spoken.append, Mock())
+    answer = first + " " + tail
+    await reply.finish(answer)
+    assert spoken == [first, tail]
+    assert cache.ready_opening("Maybe " + answer) == ""
+    cache.remember(row, answer, b"complete")
+    assert cache.ready_opening(answer) == ""
+
+
+def test_stream_urdu_knowledge_only():
+    from brain.quick import conversational
+
+    assert conversational("کشش ثقل کیا ہے؟")
+    assert not conversational("میرا نام کیا ہے؟")
+    assert not conversational("آج موسم کیا ہے؟")

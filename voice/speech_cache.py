@@ -10,7 +10,7 @@ import sys
 from threading import Lock
 
 from brain.quick import GREETINGS
-from voice import bilingual, studio_voice as studio
+from voice import bilingual, resident, studio_voice as studio
 
 PHRASES = tuple(reply for _, reply in GREETINGS) + (
     "I'm Wajeeha, your personal AI assistant.",
@@ -19,6 +19,17 @@ PHRASES = tuple(reply for _, reply in GREETINGS) + (
     "Got it. I'll remember that.",
     "A step failed. Check the terminal for details.",
     bilingual.PREVIEW,
+    # Exact opening sentences can also start a previously unseen streamed reply.
+    "Of course!",
+    "بالکل!",
+    "Yes, you can.",
+    "جی ہاں۔",
+    "That's a great question.",
+    "یہ بہت اچھا سوال ہے۔",
+    "I'm here for you.",
+    "میں آپ کے ساتھ ہوں۔",
+    "Congratulations!",
+    "مبارک ہو!",
 )
 MAX_BYTES = 16 * 1024 * 1024
 _memory: OrderedDict[tuple, bytes] = OrderedDict()
@@ -27,7 +38,7 @@ _lock = Lock()
 
 def signature(row):
     # Saved examples are immutable. Re-training always creates a new profile ID.
-    digest = hashlib.sha256(b"omnivoice-v1:en8-ur12:seed42")
+    digest = hashlib.sha256(b"omnivoice-v2:en8-ur12:seed42")
     digest.update(row["pcm"])
     for name in (bilingual.MODEL, bilingual.CODEC, "omnivoice-tts"):
         path = bilingual.ROOT / name
@@ -37,15 +48,24 @@ def signature(row):
     if bilingual.accelerated():
         stat = (bilingual.ROOT / bilingual.VULKAN).stat()
         digest.update(str(("vulkan-f32-ur", stat.st_size, stat.st_mtime_ns)).encode())
+    worker = resident.binary()
+    if worker.is_file():
+        digest.update(str(worker.stat().st_mtime_ns).encode())
     return digest.digest()
 
 
 def memory_key(row, text):
-    return (studio.STORE, row["id"], signature(row), hashlib.sha256(text.encode()).digest())
+    return (
+        studio.STORE,
+        row["id"],
+        signature(row),
+        bilingual.turn_style.get(),
+        hashlib.sha256(text.encode()).digest(),
+    )
 
 
 def lookup(row, text):
-    if text in PHRASES:
+    if text in PHRASES and bilingual.turn_style.get() is None:
         with studio.database() as db:
             hit = db.execute(
                 "SELECT wav FROM ready_speech WHERE profile=? AND phrase=? AND signature=?",
@@ -68,7 +88,7 @@ def remember(row, text, audio):
             "SELECT 1 FROM profiles WHERE active=1 AND id=?", (row["id"],)
         ).fetchone():
             return
-        if text in PHRASES:
+        if text in PHRASES and bilingual.turn_style.get() is None:
             db.execute(
                 "INSERT OR REPLACE INTO ready_speech VALUES(?,?,?,?)",
                 (row["id"], text, signature(row), audio),
@@ -141,3 +161,16 @@ def prepare():
 if __name__ == "__main__":
     os.nice(15)
     prepare()
+
+
+def ready_opening(answer):
+    """Reuse only the actual first words of an answer, with matching punctuation."""
+    if len(answer) > 600 or "```" in answer or bilingual.turn_style.get():
+        return ""
+    phrase = next((p for p in PHRASES if answer.startswith(p + " ")), None)
+    if phrase:
+        with suppress(OSError, sqlite3.Error):
+            row = studio.active()
+            if row is not None and lookup(row, answer) is None and lookup(row, phrase) is not None:
+                return phrase
+    return ""

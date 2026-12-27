@@ -397,6 +397,14 @@ def talk(
                     console.print(Text(str(exc)))
                 continue
             async def respond():
+                from voice.bilingual import requested_style, turn_style
+                token = turn_style.set(requested_style(goal))
+                try:
+                    await deliver()
+                finally:
+                    turn_style.reset(token)
+
+            async def deliver():
                 from voice.studio_voice import prefetch
                 reply = Reply(console, None if mute or mode == "chat" else read_aloud, prepare=prefetch)
                 answer = None

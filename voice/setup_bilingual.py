@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 from urllib.request import urlopen
-from voice.bilingual import ROOT, MODEL, CODEC, VULKAN
+from voice.bilingual import ROOT, MODEL, CODEC
 from voice.samples import folder, create
 
 REV = "c86095415d1b5d7983f8892799e0992a9dbce5e9"  # pragma: allowlist secret - public Git commit ID
@@ -53,6 +53,11 @@ def install(vulkan=False):
         command("git", "checkout", "--detach", REV)
         command("git", "submodule", "update", "--init", "--depth", "1")
 
+        local = Path(__file__).parent
+        shutil.copyfile(local / "speaker.cpp", src / "tools/speaker.cpp")
+        with (src / "CMakeLists.txt").open("a") as cmake:
+            cmake.write((local / "speaker.cmake").read_text())
+
         def build(directory, gpu, binaries):
             command(
                 "cmake",
@@ -66,11 +71,11 @@ def install(vulkan=False):
             )
             command("cmake", "--build", directory, "-j", "4", "--target", *binaries)
             for name in binaries:
-                (src / directory / name).replace(ROOT / (VULKAN if gpu else name))
+                (src / directory / name).replace(ROOT / (name + "-vulkan" if gpu else name))
 
-        build("build", False, ["omnivoice-tts", "omnivoice-codec"])
+        build("build", False, ["omnivoice-tts", "omnivoice-codec", "wajeeha-speaker"])
         if vulkan:
-            build("gpu", True, ["omnivoice-tts"])
+            build("gpu", True, ["omnivoice-tts", "wajeeha-speaker"])
         shutil.copyfile(src / "LICENSE", ROOT / "LICENSE.omnivoice.cpp")
     create(folder())
 

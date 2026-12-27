@@ -44,14 +44,21 @@ laptop).
    and train again. **Use** switches profiles. **Delete** removes a profile.
    Desktop originals remain under your control.
 
-**Optional styles** — Romantic and Sexy each create a separate profile. Only
-include adult speakers who agree to the specific style and both languages.
-Select **Use** beside a style to enable it until you switch back. Training
-only optional clips leaves the current selection unchanged.
+**One voice, nine styles.** Train once to combine every usable clip from all
+folders. The two optional folders, Romantic and Sexy, require an adult
+speaker who agrees to those specific uses. Move any unwanted recordings
+outside the sample folder before training. Older profiles remain separate.
+Choose **Preview style** to hear an available style without changing the
+conversation settings.
 
-Training here builds a bank of speaker references without updating neural
-weights. It uses keywords to select a delivery and prefers a matching language
-within each style. It cannot guarantee the intended emotion or pronunciation.
+Studio processes up to two clips at once, sharing one transcription model.
+It saves a bank of speaker references without updating neural weights.
+Wajeeha selects one recording per spoken chunk based on delivery cues,
+language and transcript similarity. An explicit request such as “Speak
+calmly”, “Use a playful voice” or “نرمی سے بولو” sets the style for one
+reply. Automatic matching uses keywords and can misread intent. Include a
+Natural clip for neutral replies and examples in both languages per style.
+Pronunciation and emotional fidelity depend on the source recordings.
 Mixed English and Urdu text goes through one synthesis call per spoken chunk.
 Use Urdu script for Urdu and Latin letters for English. The wake phrase stays
 in English. A single clip can also be recorded or imported directly in Studio.
@@ -62,7 +69,11 @@ Studio prepares common English and Urdu replies for the selected voice in
 the background. You can start talking while the progress counter fills.
 Other repeated lines can replay from memory during the same session.
 For streamed answers, Wajeeha can start speaking the first sentence while
-the model finishes writing. New speech still takes several seconds.
+the model finishes writing. An exact prepared opening can play while the
+rest of a new answer renders. The local worker reuses model weights across
+turns and accepts a fresh reference for each chunk through a private pipe.
+New speech still takes several seconds. Re-run the voice installer on older
+installations to build the worker. Older binaries still work as a fallback.
 
 On Linux with Vulkan development libraries, SPIR-V headers, glslc and a
 compatible driver, run `.venv/bin/python -m voice.setup_bilingual --vulkan`

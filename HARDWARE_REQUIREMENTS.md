@@ -59,9 +59,16 @@ short CPU English synthesis took about 15 seconds and Urdu or mixed speech about
 system load. Automatic transcription adds work during profile creation.
 
 On the same host with Intel Iris Xe and a warm Vulkan driver cache, a
-short English test took 7.2 seconds and Urdu took 12.5 seconds. Cold English
+short English test using the original CLI took 7.2 seconds and Urdu took 12.5 seconds. Cold English
 took 14.7 seconds. Urdu and mixed speech disable Vulkan FP16 because the
 Urdu sample transcribed more accurately at higher precision. With synthetic
 references and prepared greetings, median time from text to player handoff
 was about 1 ms across 15 trials per language. This excludes recording,
 transcription, reasoning, initial preparation and hardware playback latency.
+
+The resident Vulkan worker measured 5.4 seconds for the same new English
+line and 10.2 seconds for Urdu in one warm run. It keeps model weights in
+memory, disables flash attention and FP16 on this path, and retains the same
+reference, seed, 8 English steps and 12 Urdu or mixed steps. The worker exits
+when its parent closes the input pipe. Background preparation can compete
+for compute during the first few minutes after training.

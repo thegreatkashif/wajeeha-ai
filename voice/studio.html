@@ -24,7 +24,7 @@ nav i{height:1px;flex:1;background:var(--line)}
 blockquote{margin:12px 0 16px;font:normal clamp(21px,3.5vw,26px)/1.42 Georgia,serif}
 label{display:flex;gap:10px;font-size:14px;align-items:flex-start}
 input[type=checkbox]{flex:none;margin:3px 0 0;accent-color:var(--accent);width:18px;height:18px}
-input[type=text]{font:inherit;border:1px solid #cfc7c5;padding:11px;border-radius:12px;width:100%;margin:8px 0 14px}
+input[type=text],select{font:inherit;border:1px solid #cfc7c5;padding:11px;border-radius:12px;width:100%;margin:8px 0 14px}
 button{border:0;cursor:pointer;font:inherit;font-weight:600;color:var(--ink);background:#f1eeeb;border-radius:30px;padding:12px 20px}
 .primary{background:var(--accent);color:white}
 button:disabled{cursor:default;opacity:.48}
@@ -60,7 +60,7 @@ summary{cursor:pointer;font-weight:600;padding:4px 0}details[open] summary{margi
 <section id="folder" class="card">
 <div class="row"><h2>Train from recordings</h2><span id="count">Checking folder…</span></div>
 <p>Put clips from one speaker in <strong>Desktop → Wajeeha Voice Samples</strong>. Start with Natural. Add other emotions whenever you like.</p>
-<p class="muted">Use 6–20 second clips. English, Urdu or both in one recording work. Everyday clips activate a new voice. Romantic and Sexy each get a separate profile. Select Use to switch until you change back.</p>
+<p class="muted">Use 6–20 second clips. English, Urdu or both in one recording work. Train once for all nine styles, including Romantic and Sexy. Wajeeha selects an example for each spoken part. Try “Speak calmly” or “نرمی سے بولو”.</p>
 <label><input type="checkbox" id="permission">The speaker agreed to each included style (adults only for Romantic and Sexy) and to use these recordings for synthetic speech in English and Urdu on this computer.</label>
 <div class="buttons"><button class="primary" id="train" disabled>Train voice</button><button id="openFolder">Open folder</button><button class="link" id="refresh">Refresh</button></div>
 <p id="report" role="status" aria-live="polite"></p>
@@ -68,6 +68,8 @@ summary{cursor:pointer;font-weight:600;padding:4px 0}details[open] summary{margi
 <h2>My voices</h2>
 <div id="profiles"></div>
 <p id="speechProgress" class="muted" hidden></p>
+<label id="styleLabel" for="previewStyle" hidden>Preview style</label>
+<select id="previewStyle" hidden></select>
 <button class="link" id="listen" hidden>Listen in both languages</button>
 <audio id="previewSaved" controls hidden></audio>
 <details class="card" style="margin-top:18px"><summary>Record or import a single clip</summary>
@@ -125,6 +127,9 @@ async function api(path,body,headers={}){
 let canTrain=false,training=false,hasVoice=false;
 function folderControls(){
   $('#train').disabled=!canTrain||training||working||!!rec||!$('#permission').checked;
+  const picker=$('#previewStyle');
+  picker.hidden=$('#styleLabel').hidden=!hasVoice||picker.options.length<2;
+  picker.disabled=training||working||!!rec;
   $('#listen').hidden=!hasVoice;
   $('#listen').disabled=training||working||!!rec;
   $('#permission').disabled=training;
@@ -152,10 +157,13 @@ $('#train').onclick=async()=>{
   }catch(e){report(e.message)}
   finally{clearInterval(timer);training=false;controls()}
 };
+$('#previewStyle').onchange=()=>{
+  const el=$('#previewSaved');el.pause();el.hidden=true;URL.revokeObjectURL(el.src);el.removeAttribute('src');el.load();
+};
 $('#listen').onclick=async()=>{
   training=true;controls();report('Generating a preview on this computer…');
   try{
-    const response=await api('listen','{}');
+    const response=await api('listen?style='+encodeURIComponent($('#previewStyle').value),'{}');
     const el=$('#previewSaved');URL.revokeObjectURL(el.src);
     el.src=URL.createObjectURL(await response.blob());el.hidden=false;report('');
     el.play().catch(()=>{});
@@ -186,6 +194,7 @@ function showSpeech(speech){
 function status(data){
   showSpeech(data.speech);
   canTrain=data.bilingual&&data.count>0;
+  $('#previewStyle').replaceChildren(new Option('Automatic',''), ...data.styles.map(s=>new Option(s,s)));
   hasVoice=data.bilingual&&data.profiles.some(p=>p.active);
   $('#count').textContent=data.count+(data.count===1?' clip found':' clips found');
   if(!data.bilingual)report('Bilingual model missing. Run .venv/bin/python -m voice.setup_bilingual');

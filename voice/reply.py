@@ -35,6 +35,12 @@ class Reply:
             self.console.print()
         elif answer:
             self.console.print(Text(f"wajeeha> {answer}"))
+        if self.speak and self.prepare and answer and not self.playback:
+            from voice.speech_cache import ready_opening
+
+            self.first = ready_opening(answer)
+            if self.first:
+                self.playback = asyncio.create_task(asyncio.to_thread(self.speak, self.first))
         rest = answer.removeprefix(self.first).strip() if answer else ""
         if self.playback:
             if self.prepare and rest and not self.playback.done():

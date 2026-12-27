@@ -1,5 +1,6 @@
 """On-device English/Urdu speaker conditioning with OmniVoice."""
 
+from contextvars import ContextVar
 import io
 import os
 from pathlib import Path
@@ -38,6 +39,39 @@ def language(text):
     return "mixed" if re.search("[a-zA-Z]", text) else "ur"
 
 
+turn_style: ContextVar[str | None] = ContextVar("turn_style", default=None)
+
+
+def requested_style(goal):
+    """An explicit delivery request lasts for one answer, including its streamed parts."""
+    for style, words in (
+        ("Natural", r"natural(?:ly)?|normal(?:ly)?|عام لہجے میں"),
+        ("Caring", r"caring|gently|نرمی سے|شفقت سے"),
+        ("Calm", r"calm(?:ly)?|softly|سکون سے|پرسکون"),
+        ("Happy", r"happy|happily|خوشی سے"),
+        ("Playful", r"playful(?:ly)?|شرارتی|مزاحیہ"),
+        ("Excited", r"excited(?:ly)?|جوش سے|پرجوش"),
+        ("Serious", r"serious(?:ly)?|سنجیدہ"),
+        ("Romantic", r"romantic(?:ally)?|رومانوی|پیار سے"),
+        ("Sexy", r"sexy|sensual(?:ly)?|سیکسی"),
+    ):
+        if re.search(
+            rf"\b(?:speak|talk|reply|respond|say (?:it|this)|sound) (?:to me )?(?:more )?(?:{words})\b"
+            rf"|\b(?:{words}) (?:voice|tone)\b"
+            rf"|(?:{words}) *(?:(?:انداز|لہجے|آواز) میں )?(?:بولو|بات کرو|کہو|جواب دو)",
+            goal,
+            re.I,
+        ):
+            return style
+    if re.search(
+        r"\b(i'm (?:sad|scared|upset)|i feel (?:lonely|sad)|i had a hard day)\b|میں اداس ہوں|میں پریشان ہوں",
+        goal,
+        re.I,
+    ):
+        return "Caring"
+    return None
+
+
 def emotion(text):
     for name, pattern in (
         (
@@ -47,6 +81,11 @@ def emotion(text):
         (
             "Serious",
             r"\b(warning|urgent|danger|important|failed|careful)\b|ضروری|خطر|خبردار|احتیاط",
+        ),
+        ("Sexy", r"\b(sensual whisper|seductively|sexy voice)\b|مدہوش کن آواز|سیکسی آواز"),
+        (
+            "Romantic",
+            r"\b(my darling|my love|i love you|sweetheart|my beloved)\b|میری جان|محبت کرتی ہوں|میرے محبوب|❤️",
         ),
         ("Playful", r"\b(haha|joke|kidding|guess what|funny)\b|مذاق|لطیفہ|😂"),
         ("Excited", r"\b(amazing|congratulations|fantastic|incredible|wow)\b|مبارک|زبردست|🎉"),
@@ -59,7 +98,11 @@ def emotion(text):
 
 
 def choose(examples, text):
-    style, lang = emotion(text), language(text)
+    style, lang = turn_style.get() or emotion(text), language(text)
+    # A missing style falls back to everyday recordings when available.
+    everyday = [ex for ex in examples if ex.emotion not in ("Romantic", "Sexy")]
+    if everyday and not any(ex.emotion == style for ex in examples):
+        examples = everyday
 
     words = set(re.findall(r"\w+", text.casefold()))
 
@@ -143,7 +186,13 @@ def encode(pcm, transcript, style="Natural"):
 
 
 def synthesize(text, example):
+    from voice import resident
+
     lang = language(text)
+    payload = " ".join(text.split()).encode()
+    audio_bytes = resident.render(payload, example, lang)
+    if audio_bytes is not None:
+        return audio_bytes
     with workdir() as folder:
         directory = Path(folder)
         ref = directory / "sample.rvq"
@@ -170,7 +219,6 @@ def synthesize(text, example):
         ]
         if lang != "mixed":
             args.extend(["--lang", lang])
-        payload = " ".join(text.split()).encode()
 
         def generate(command):
             run(command, payload)

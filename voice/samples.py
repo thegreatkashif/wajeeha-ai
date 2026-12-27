@@ -1,6 +1,8 @@
 """Train a local reference bank, never modify or publish the speaker's source clips."""
 
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
 import subprocess
 from voice import bilingual, studio_voice
 
@@ -50,16 +52,21 @@ def create(root):
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     for style in STYLES:
         (root / style).mkdir(mode=0o700, exist_ok=True)
-    try:
-        with (root / "OPTIONAL STYLES.txt").open("x", encoding="utf8") as out:
-            out.write(
-                "Romantic and Sexy each create a separate profile. Use clips from an adult "
-                "speaker who agrees to that style and synthetic use in both languages.\n"
-                "Click Train voice, then Use beside the desired style. It stays selected "
-                "until you switch back to the everyday profile.\n"
-            )
-    except FileExistsError:
-        pass
+    notes = root / "OPTIONAL STYLES.txt"
+    old = (
+        "Romantic and Sexy each create a separate profile. Use clips from an adult "
+        "speaker who agrees to that style and synthetic use in both languages.\n"
+        "Click Train voice, then Use beside the desired style. It stays selected "
+        "until you switch back to the everyday profile.\n"
+    )
+    if not notes.is_symlink() and (not notes.exists() or notes.read_bytes() == old.encode()):
+        notes.write_text(
+            "Train voice combines every folder into one voice. Use recordings from one adult "
+            "who agrees to all included styles and synthetic speech in both languages.\n"
+            "Try 'Speak romantically' or 'Use a sexy voice' for that reply. "
+            "To exclude a style, move its clips outside the sample folder and train again.\n",
+            encoding="utf8",
+        )
     try:
         with (root / "START HERE.txt").open("x", encoding="utf8") as out:
             out.write(GUIDE)
@@ -118,32 +125,54 @@ def train(root, progress):
     if not bilingual.available():
         raise ValueError("Install the bilingual voice model first.")
     listener = None
-    groups = {}
+    listener_lock = Lock()
+    examples = []
+    primary = None
     skipped = []
-    for index, (path, style) in enumerate(clips, 1):
-        progress.update(done=index - 1, total=len(clips), style=style)
+
+    def process(clip):
+        nonlocal listener
+        path, style = clip
         try:
             pcm = decode(path)
             words = path.with_suffix(".txt")
             if words.is_file() and not words.is_symlink() and words.stat().st_size <= 8192:
                 text = words.read_text(encoding="utf-8-sig")
             else:
-                if listener is None:
-                    listener = WhisperListener(Path("data/whisper-large-v3"), "auto")
-                text = bilingual.transcribe(pcm, listener)
-            example = bilingual.encode(pcm, text, style)
-            group = style if style in OPTIONAL_STYLES else "everyday"
-            groups.setdefault(group, (pcm, []))[1].append(example)
+                # Share the large Whisper model while decoding and encoding in parallel.
+                with listener_lock:
+                    if listener is None:
+                        listener = WhisperListener(Path("data/whisper-large-v3"), "auto")
+                    text = bilingual.transcribe(pcm, listener)
+            return pcm, bilingual.encode(pcm, text, style), None
         except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
             reason = (
                 str(exc)
                 if isinstance(exc, ValueError)
                 else "Check the format, transcript and installed models."
             )
-            skipped.append(f"{path.name}: {reason}")
-    if not groups:
+            return None, None, f"{style}/{path.name}: {reason}"
+
+    # Bound resident PCM and native codec processes. Preserve Natural-first ordering.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for start in range(0, len(clips), 2):
+            batch = clips[start : start + 2]
+            progress.update(
+                done=start, total=len(clips), style=" + ".join(dict.fromkeys(s for _, s in batch))
+            )
+            for pcm, example, error in pool.map(process, batch):
+                if error:
+                    skipped.append(error)
+                else:
+                    if primary is None:
+                        primary = pcm
+                    examples.append(example)
+    if not examples:
         raise ValueError("No usable recordings. " + " ".join(skipped[:3]))
-    studio_voice.save_groups(groups)
+    count = len(examples)
+    styles = len({ex.emotion for ex in examples})
+    name = f"Wajeeha · {count} clip{'s' if count != 1 else ''} · {styles} style{'s' if styles != 1 else ''}"
+    studio_voice.change("save", name=name, pcm=primary, examples=examples)
     progress.update(done=len(clips), style="")
     return {"saved": len(clips) - len(skipped), "skipped": skipped}
 

@@ -46,28 +46,18 @@ def profiles():
         return [dict(r) for r in db.execute("SELECT id,name,active FROM profiles ORDER BY id DESC")]
 
 
+def active_styles():
+    with database() as db:
+        return [
+            r[0]
+            for r in db.execute(
+                "SELECT DISTINCT emotion FROM examples JOIN profiles ON profile=id WHERE active=1 ORDER BY emotion"
+            )
+        ]
+
+
 def save_examples(db, key, examples):
     db.executemany("INSERT INTO examples VALUES (?,?,?,?)", [(key, *ex) for ex in examples])
-
-
-def save_groups(groups):
-    """Publish the training run together. Optional styles require explicit selection."""
-    from voice.speech_cache import clear_memory
-
-    with database() as db:
-        if "everyday" in groups:
-            db.execute("UPDATE profiles SET active=0")
-        for style, (pcm, examples) in groups.items():
-            everyday = style == "everyday"
-            label = (
-                f"{len(examples)} clip" + ("s" if len(examples) != 1 else "") if everyday else style
-            )
-            cursor = db.execute(
-                "INSERT INTO profiles(name,pcm,active) VALUES(?,?,?)",
-                (f"Wajeeha · {label}", pcm, everyday),
-            )
-            save_examples(db, cursor.lastrowid, examples)
-    clear_memory()
 
 
 def change(action, key=0, name="", pcm=None, examples=()):
