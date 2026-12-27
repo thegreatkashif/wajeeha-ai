@@ -4,7 +4,8 @@ from pathlib import Path
 import subprocess
 from voice import bilingual, studio_voice
 
-STYLES = ("Natural", "Happy", "Excited", "Caring", "Calm", "Playful", "Serious")
+OPTIONAL_STYLES = ("Romantic", "Sexy")
+STYLES = ("Natural", "Happy", "Excited", "Caring", "Calm", "Playful", "Serious") + OPTIONAL_STYLES
 EXTENSIONS = {".wav", ".mp3", ".flac", ".m4a", ".ogg", ".webm", ".opus"}
 GUIDE = """WAJEEHA VOICE SAMPLES
 
@@ -49,6 +50,16 @@ def create(root):
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     for style in STYLES:
         (root / style).mkdir(mode=0o700, exist_ok=True)
+    try:
+        with (root / "OPTIONAL STYLES.txt").open("x", encoding="utf8") as out:
+            out.write(
+                "Romantic and Sexy each create a separate profile. Use clips from an adult "
+                "speaker who agrees to that style and synthetic use in both languages.\n"
+                "Click Train voice, then Use beside the desired style. It stays selected "
+                "until you switch back to the everyday profile.\n"
+            )
+    except FileExistsError:
+        pass
     try:
         with (root / "START HERE.txt").open("x", encoding="utf8") as out:
             out.write(GUIDE)
@@ -107,8 +118,7 @@ def train(root, progress):
     if not bilingual.available():
         raise ValueError("Install the bilingual voice model first.")
     listener = None
-    examples = []
-    primary = None
+    groups = {}
     skipped = []
     for index, (path, style) in enumerate(clips, 1):
         progress.update(done=index - 1, total=len(clips), style=style)
@@ -121,9 +131,9 @@ def train(root, progress):
                 if listener is None:
                     listener = WhisperListener(Path("data/whisper-large-v3"), "auto")
                 text = bilingual.transcribe(pcm, listener)
-            examples.append(bilingual.encode(pcm, text, style))
-            if primary is None:
-                primary = pcm
+            example = bilingual.encode(pcm, text, style)
+            group = style if style in OPTIONAL_STYLES else "everyday"
+            groups.setdefault(group, (pcm, []))[1].append(example)
         except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
             reason = (
                 str(exc)
@@ -131,16 +141,11 @@ def train(root, progress):
                 else "Check the format, transcript and installed models."
             )
             skipped.append(f"{path.name}: {reason}")
-    if not examples:
+    if not groups:
         raise ValueError("No usable recordings. " + " ".join(skipped[:3]))
-    studio_voice.change(
-        "save",
-        name=f"Wajeeha · {len(examples)} " + ("clip" if len(examples) == 1 else "clips"),
-        pcm=primary,
-        examples=examples,
-    )
+    studio_voice.save_groups(groups)
     progress.update(done=len(clips), style="")
-    return {"saved": len(examples), "skipped": skipped}
+    return {"saved": len(clips) - len(skipped), "skipped": skipped}
 
 
 if __name__ == "__main__":

@@ -14,6 +14,11 @@ MODEL = "omnivoice-base-Q4_K_M.gguf"
 CODEC = "omnivoice-tokenizer-Q4_K_M.gguf"
 PREVIEW = "Good morning, Kashif! آج آپ کا دن کیسا گزر رہا ہے؟"
 RATE = 24000
+VULKAN = "omnivoice-tts-vulkan"
+
+
+def accelerated():
+    return os.getenv("WAJEEHA_VOICE_DEVICE", "auto").lower() != "cpu" and (ROOT / VULKAN).is_file()
 
 
 class Example(NamedTuple):
@@ -82,6 +87,9 @@ def run(args, data=b""):
         subprocess.run(
             [str(ROOT / args[0]), *args[1:]],
             input=data,
+            env={**os.environ, "GGML_VK_DISABLE_F16": "1"}
+            if args[0] == VULKAN and "en" not in args
+            else None,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             check=True,
@@ -162,9 +170,19 @@ def synthesize(text, example):
         ]
         if lang != "mixed":
             args.extend(["--lang", lang])
-        run(args, " ".join(text.split()).encode())
-        data = out.read_bytes()
-        with wave.open(io.BytesIO(data)) as audio:
-            if audio.getnframes() < 1200:
-                raise RuntimeError("Empty synthesis")
-        return data
+        payload = " ".join(text.split()).encode()
+
+        def generate(command):
+            run(command, payload)
+            data = out.read_bytes()
+            with wave.open(io.BytesIO(data)) as audio:
+                if audio.getnframes() < 1200:
+                    raise RuntimeError("Empty synthesis")
+            return data
+
+        if accelerated():
+            try:
+                return generate([VULKAN, "--device", "Vulkan0", *args[1:]])
+            except (OSError, RuntimeError, wave.Error, EOFError):
+                out.unlink(missing_ok=True)
+        return generate(args)

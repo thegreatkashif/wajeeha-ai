@@ -31,6 +31,10 @@ def database():
         db.execute("""CREATE TABLE IF NOT EXISTS examples (
           profile INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
           emotion TEXT NOT NULL,transcript TEXT NOT NULL,codes BLOB NOT NULL)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS ready_speech (
+          profile INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+          phrase TEXT NOT NULL, signature BLOB NOT NULL, wav BLOB NOT NULL,
+          PRIMARY KEY(profile,phrase))""")
         with db:
             yield db
     finally:
@@ -46,7 +50,30 @@ def save_examples(db, key, examples):
     db.executemany("INSERT INTO examples VALUES (?,?,?,?)", [(key, *ex) for ex in examples])
 
 
+def save_groups(groups):
+    """Publish the training run together. Optional styles require explicit selection."""
+    from voice.speech_cache import clear_memory
+
+    with database() as db:
+        if "everyday" in groups:
+            db.execute("UPDATE profiles SET active=0")
+        for style, (pcm, examples) in groups.items():
+            everyday = style == "everyday"
+            label = (
+                f"{len(examples)} clip" + ("s" if len(examples) != 1 else "") if everyday else style
+            )
+            cursor = db.execute(
+                "INSERT INTO profiles(name,pcm,active) VALUES(?,?,?)",
+                (f"Wajeeha · {label}", pcm, everyday),
+            )
+            save_examples(db, cursor.lastrowid, examples)
+    clear_memory()
+
+
 def change(action, key=0, name="", pcm=None, examples=()):
+    from voice.speech_cache import clear_memory
+
+    clear_memory()
     with database() as db:
         if action == "delete":
             db.execute("DELETE FROM profiles WHERE id=?", (key,))
@@ -138,7 +165,16 @@ def profile_audio(row, text):
         if bilingual.language(text) != "en":
             raise RuntimeError("Bilingual voice model unavailable")
         return render(text, row["pcm"])
+    from voice import speech_cache
+
+    # Do not queue a prepared answer behind active synthesis.
+    hit = speech_cache.lookup(row, text)
+    if hit is not None:
+        return hit
     with _lock:
+        hit = speech_cache.lookup(row, text)
+        if hit is not None:
+            return hit
         with database() as db:
             examples = [
                 bilingual.Example(*v)
@@ -154,7 +190,33 @@ def profile_audio(row, text):
                 ).fetchone():
                     raise ValueError("Profile changed")
                 save_examples(db, row["id"], examples)
-        return bilingual.synthesize(text, bilingual.choose(examples, text))
+        audio = bilingual.synthesize(text, bilingual.choose(examples, text))
+        speech_cache.remember(row, text, audio)
+        return audio
+
+
+def prefetch(text):
+    from voice.session import spoken_reply
+    from voice.interrupt import current
+
+    stop = current.get()
+    if stop and stop.is_set():
+        return
+    try:
+        row = active()
+        if row is not None and bilingual.available():
+            profile_audio(row, spoken_reply(text))
+    except (
+        OSError,
+        ImportError,
+        RuntimeError,
+        ValueError,
+        sqlite3.Error,
+        subprocess.SubprocessError,
+        wave.Error,
+    ):
+        # Foreground playback owns error handling and fallback.
+        return
 
 
 def play(text):

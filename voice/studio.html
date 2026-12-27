@@ -60,13 +60,14 @@ summary{cursor:pointer;font-weight:600;padding:4px 0}details[open] summary{margi
 <section id="folder" class="card">
 <div class="row"><h2>Train from recordings</h2><span id="count">Checking folder…</span></div>
 <p>Put clips from one speaker in <strong>Desktop → Wajeeha Voice Samples</strong>. Start with Natural. Add other emotions whenever you like.</p>
-<p class="muted">Use 6–20 second clips. English, Urdu or both in one recording work. Training creates and activates a new local voice profile.</p>
-<label><input type="checkbox" id="permission">The speaker has agreed to use these recordings for synthetic speech in English and Urdu on this computer.</label>
+<p class="muted">Use 6–20 second clips. English, Urdu or both in one recording work. Everyday clips activate a new voice. Romantic and Sexy each get a separate profile. Select Use to switch until you change back.</p>
+<label><input type="checkbox" id="permission">The speaker agreed to each included style (adults only for Romantic and Sexy) and to use these recordings for synthetic speech in English and Urdu on this computer.</label>
 <div class="buttons"><button class="primary" id="train" disabled>Train voice</button><button id="openFolder">Open folder</button><button class="link" id="refresh">Refresh</button></div>
 <p id="report" role="status" aria-live="polite"></p>
 </section>
 <h2>My voices</h2>
 <div id="profiles"></div>
+<p id="speechProgress" class="muted" hidden></p>
 <button class="link" id="listen" hidden>Listen in both languages</button>
 <audio id="previewSaved" controls hidden></audio>
 <details class="card" style="margin-top:18px"><summary>Record or import a single clip</summary>
@@ -168,7 +169,22 @@ function controls(){
   $('#consent').disabled=working||!!rec;$('#next').disabled=working||!!rec;
 }
 $('#consent').onchange=controls;
+let speechTimer;
+function showSpeech(speech){
+  clearTimeout(speechTimer);
+  const line=$('#speechProgress');
+  line.hidden=!speech;
+  if(!speech)return;
+  const {ready,total}=speech;
+  line.textContent=ready===total?'Quick replies ready in English and Urdu.':
+    'Preparing quick replies · '+ready+' of '+total+' ready. You can use your voice now.';
+  if(ready<total)speechTimer=setTimeout(async()=>{
+    try{showSpeech((await (await api('status')).json()).speech)}
+    catch{line.textContent='Refresh to check quick replies.'}
+  },4000);
+}
 function status(data){
+  showSpeech(data.speech);
   canTrain=data.bilingual&&data.count>0;
   hasVoice=data.bilingual&&data.profiles.some(p=>p.active);
   $('#count').textContent=data.count+(data.count===1?' clip found':' clips found');

@@ -44,12 +44,32 @@ laptop).
    and train again. **Use** switches profiles. **Delete** removes a profile.
    Desktop originals remain under your control.
 
+**Optional styles** — Romantic and Sexy each create a separate profile. Only
+include adult speakers who agree to the specific style and both languages.
+Select **Use** beside a style to enable it until you switch back. Training
+only optional clips leaves the current selection unchanged.
+
 Training here builds a bank of speaker references without updating neural
 weights. It uses keywords to select a delivery and prefers a matching language
 within each style. It cannot guarantee the intended emotion or pronunciation.
 Mixed English and Urdu text goes through one synthesis call per spoken chunk.
 Use Urdu script for Urdu and Latin letters for English. The wake phrase stays
 in English. A single clip can also be recorded or imported directly in Studio.
+
+### Faster voice replies
+
+Studio prepares common English and Urdu replies for the selected voice in
+the background. You can start talking while the progress counter fills.
+Other repeated lines can replay from memory during the same session.
+For streamed answers, Wajeeha can start speaking the first sentence while
+the model finishes writing. New speech still takes several seconds.
+
+On Linux with Vulkan development libraries, SPIR-V headers, glslc and a
+compatible driver, run `.venv/bin/python -m voice.setup_bilingual --vulkan`
+to build CPU and Vulkan versions. The app tries Vulkan0 when installed
+and retries failed synthesis on CPU. Set `WAJEEHA_VOICE_DEVICE=cpu` to
+force CPU use. Both paths use the same model, reference selection and
+step counts. See [local timings](HARDWARE_REQUIREMENTS.md#bilingual-profiles).
 
 ### Installation on a fresh Linux host
 

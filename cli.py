@@ -283,6 +283,7 @@ def talk(
         console.print("Type /computer for controls, /pause to disable them.")
         listener = detector = None
         warmed = False
+        voice_prepared = False
         pending = ""
         mode = "wake" if wake else "chat" if chat_only else "talk"
         if mode == "talk":
@@ -300,6 +301,10 @@ def talk(
                 goal = ""
                 mode = "chat"
                 console.print("Silent chat. Type /voice to resume.")
+            if not voice_prepared and not mute and mode != "chat":
+                from voice import speech_cache
+                speech_cache.start()
+                voice_prepared = True
             if mode != "wake":
                 try:
                     goal = console.input("you> ").strip()
@@ -392,7 +397,8 @@ def talk(
                     console.print(Text(str(exc)))
                 continue
             async def respond():
-                reply = Reply(console, None if mute or mode == "chat" else read_aloud)
+                from voice.studio_voice import prefetch
+                reply = Reply(console, None if mute or mode == "chat" else read_aloud, prepare=prefetch)
                 answer = None
                 try:
                     answer = await brain.handle_goal(goal, on_token=reply.token)

@@ -37,3 +37,25 @@ def conversational(goal: str) -> bool:
         return False
     return bool(re.match(r"^(explain|why|how (?:does|do|did|is|are)|what (?:is|are|causes)|"
                          r"what's|who (?:is|was)|tell me (?:about|a joke)|define|compare) ", text))
+
+
+# Only these fixed replies can be rendered ahead of time for a voice profile.
+GREETINGS = (
+    (("hi", "hey", "hello", "hello wajeeha"), "Hi! What can I help you with?"),
+    (("سلام", "السلام علیکم", "اسلام علیکم", "assalamualaikum", "salam"), "وعلیکم السلام، آپ کیسے ہیں؟"),
+    (("thanks", "thank you"), "You're welcome."),
+    (("شکریہ", "بہت شکریہ", "shukriya"), "خوشی ہوئی کہ میں آپ کی مدد کر سکی۔"),
+    (("are you there", "can you hear me", "are you listening"), "I'm here. What's on your mind?"),
+    (("سن رہی ہو", "آپ سن رہی ہیں", "کیا آپ سن رہی ہیں"), "جی، میں سن رہی ہوں۔"),
+    (("how are you",), "I'm doing well. How are you?"),
+    (("کیسی ہو", "آپ کیسی ہیں", "کیسے ہو", "آپ کیسے ہیں"), "میں ٹھیک ہوں، آپ سنائیں؟"),
+    (("good morning",), "Good morning!"),
+    (("صبح بخیر",), "صبح بخیر!"),
+    (("good night",), "Good night. Sleep well."),
+    (("شب بخیر",), "شب بخیر، آرام سے سوئیں۔"),
+)
+
+
+def greeting_answer(goal):
+    key = " ".join(goal.casefold().split()).rstrip("!.?؟۔")
+    return next((answer for phrases, answer in GREETINGS if key in phrases), None)
