@@ -23,9 +23,14 @@ class Reply:
         self.console.print(Text(token), end="", soft_wrap=True)
         self.text += token
         if self.speak and not self.playback and len(self.text) < 300:
-            sentence = re.match(
-                r"^([^\n`\[\]<>:/]{3,}?(?:[!?۔؟](?=\s|$)|\.(?=\s)))", self.text.lstrip()
-            )
+            text = self.text.lstrip()
+            sentence = re.match(r"^([^\n`\[\]<>:/]{3,}?(?:[!?۔؟](?=\s|$)|\.(?=\s)))", text)
+            # A complete clause can be synthesized while the model is still
+            # writing a long sentence. Wait for a word after the separator.
+            if self.prepare and not sentence:
+                clause = re.match(r"^([^\n`\[\]<>:/.!?۔؟]{10,100}?[،,;؛])\s+\S", text)
+                if clause and len(clause[1].split()) >= 5:
+                    sentence = clause
             if sentence:
                 self.first = sentence[1]
                 self.playback = asyncio.create_task(asyncio.to_thread(self.speak, self.first))

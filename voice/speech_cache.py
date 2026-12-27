@@ -38,7 +38,7 @@ _lock = Lock()
 
 def signature(row):
     # Saved examples are immutable. Re-training always creates a new profile ID.
-    digest = hashlib.sha256(b"omnivoice-v2:en8-ur12:seed42")
+    digest = hashlib.sha256(b"omnivoice-v3:en8-ur12:seed42")
     digest.update(row["pcm"])
     for name in (bilingual.MODEL, bilingual.CODEC, "omnivoice-tts"):
         path = bilingual.ROOT / name
@@ -60,12 +60,13 @@ def memory_key(row, text):
         row["id"],
         signature(row),
         bilingual.turn_style.get(),
+        bilingual.suggested_style.get(),
         hashlib.sha256(text.encode()).digest(),
     )
 
 
 def lookup(row, text):
-    if text in PHRASES and bilingual.turn_style.get() is None:
+    if text in PHRASES and not (bilingual.turn_style.get() or bilingual.suggested_style.get()):
         with studio.database() as db:
             hit = db.execute(
                 "SELECT wav FROM ready_speech WHERE profile=? AND phrase=? AND signature=?",
@@ -88,7 +89,7 @@ def remember(row, text, audio):
             "SELECT 1 FROM profiles WHERE active=1 AND id=?", (row["id"],)
         ).fetchone():
             return
-        if text in PHRASES and bilingual.turn_style.get() is None:
+        if text in PHRASES and not (bilingual.turn_style.get() or bilingual.suggested_style.get()):
             db.execute(
                 "INSERT OR REPLACE INTO ready_speech VALUES(?,?,?,?)",
                 (row["id"], text, signature(row), audio),
@@ -165,7 +166,12 @@ if __name__ == "__main__":
 
 def ready_opening(answer):
     """Reuse only the actual first words of an answer, with matching punctuation."""
-    if len(answer) > 600 or "```" in answer or bilingual.turn_style.get():
+    if (
+        len(answer) > 600
+        or "```" in answer
+        or bilingual.turn_style.get()
+        or bilingual.suggested_style.get()
+    ):
         return ""
     phrase = next((p for p in PHRASES if answer.startswith(p + " ")), None)
     if phrase:

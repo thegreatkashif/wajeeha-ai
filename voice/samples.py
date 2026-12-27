@@ -13,7 +13,8 @@ GUIDE = """WAJEEHA VOICE SAMPLES
 
 1. With her permission, record ONE speaker in a quiet room. Use the same mic.
 2. Drop each recording in the matching emotion folder. Start with Natural.
-   Aim for 6–12 seconds per file, up to 20 seconds. WAV, MP3, M4A, FLAC,
+   Include a clear 3–4 second sentence in each language per emotion for speed.
+   Keep longer expressive takes too, up to 20 seconds. WAV, MP3, M4A, FLAC,
    OGG, Opus and WebM are accepted. Use everyday speech without music.
    English, Urdu and mixed clips can go together. One clip is enough to start.
 3. Open Wajeeha Voice Studio, confirm permission, then click Train voice.
@@ -67,6 +68,14 @@ def create(root):
             "To exclude a style, move its clips outside the sample folder and train again.\n",
             encoding="utf8",
         )
+    guide = root / "START HERE.txt"
+    old_guide = GUIDE.replace(
+        "   Include a clear 3–4 second sentence in each language per emotion for speed.\n"
+        "   Keep longer expressive takes too, up to 20 seconds.",
+        "   Aim for 6–12 seconds per file, up to 20 seconds.",
+    )
+    if not guide.is_symlink() and guide.is_file() and guide.read_bytes() == old_guide.encode():
+        guide.write_text(GUIDE, encoding="utf8")
     try:
         with (root / "START HERE.txt").open("x", encoding="utf8") as out:
             out.write(GUIDE)

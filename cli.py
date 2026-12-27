@@ -306,7 +306,9 @@ def talk(
                 mode = "chat"
                 console.print("Silent chat. Type /voice to resume.")
             if not voice_prepared and not mute and mode != "chat":
-                from voice import speech_cache
+                from voice import speech_cache, resident, studio_voice
+                if studio_voice.active() is not None:
+                    resident.preload()
                 speech_cache.start()
                 voice_prepared = True
             if mode != "wake":
@@ -314,6 +316,9 @@ def talk(
                     goal = console.input("you> ").strip()
                 except EOFError:
                     return
+                if goal.split(maxsplit=1)[:1] == ["/learning"]:
+                    console.print(Text(brain.learning().control(goal[len("/learning"):].strip())))
+                    continue
                 if goal.startswith("/forget"):
                     from brain.preferences import action, FIELDS
                     if not action(goal):
@@ -322,6 +327,7 @@ def talk(
                 if goal == "/help":
                     console.print(Text(
                         "/chat  Silent chat     /voice  Hey Wajeeha     /talk  Push to talk\n"
+                        "/learning [on|off|reset]  Local training status and controls\n"
                         "/memory  Saved preferences     /forget name  Remove name     /undo  Undo last change\n"
                         "/computer  Controls     /pause  Disable controls     /quit  Exit\n"
                         "Try ‘My name is Sam’, ‘I prefer short answers’, or ‘اردو میں جواب دیا کرو’."
@@ -391,6 +397,8 @@ def talk(
 
             result = await computer.execute(goal, lambda action: console.print(Text(f"Running {action}", style="cyan")))
             if result is not None:
+                if isinstance(brain, Orchestrator):
+                    brain.learning().previous = None
                 console.print(Text(result))
                 if not mute and mode != "chat":
                     if "Stopped at " in result or "Cancelled." in result:
@@ -414,19 +422,24 @@ def talk(
                     console.print(Text(str(exc)))
                 continue
             async def respond():
-                from voice.bilingual import requested_style, turn_style
+                from voice.bilingual import requested_style, turn_style, suggested_style
+                delivery = None
+                if mode != "chat" and not mute and isinstance(brain, Orchestrator) and conversational(goal):
+                    delivery = brain.learning().predict(goal).get("delivery")
+                suggestion = suggested_style.set(delivery)
                 token = turn_style.set(requested_style(goal))
                 try:
                     await deliver()
                 finally:
                     turn_style.reset(token)
+                    suggested_style.reset(suggestion)
 
             async def deliver():
                 from voice.studio_voice import prefetch
                 reply = Reply(console, None if mute or mode == "chat" else read_aloud, prepare=prefetch)
                 answer = None
                 try:
-                    answer = await brain.handle_goal(goal, on_token=reply.token)
+                    answer = await brain.handle_goal(goal, on_token=reply.token, native_chat=True)
                 except Exception as exc:
                     console.print(Text(f"Turn failed. Check Ollama and the selected model. {exc}"))
                 try:

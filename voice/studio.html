@@ -60,7 +60,7 @@ summary{cursor:pointer;font-weight:600;padding:4px 0}details[open] summary{margi
 <section id="folder" class="card">
 <div class="row"><h2>Train from recordings</h2><span id="count">Checking folder…</span></div>
 <p>Put clips from one speaker in <strong>Desktop → Wajeeha Voice Samples</strong>. Start with Natural. Add other emotions whenever you like.</p>
-<p class="muted">Use 6–20 second clips. English, Urdu or both in one recording work. Train once for all nine styles, including Romantic and Sexy. Wajeeha selects an example for each spoken part. Try “Speak calmly” or “نرمی سے بولو”.</p>
+<p class="muted">Use 3–20 second clips. For faster replies, include one clear 3–4 second take per language and style. English, Urdu or both in one recording work. Train once for all nine styles, including Romantic and Sexy. Wajeeha selects an example for each spoken part. Try “Speak calmly” or “نرمی سے بولو”.</p>
 <label><input type="checkbox" id="permission">The speaker agreed to each included style (adults only for Romantic and Sexy) and to use these recordings for synthetic speech in English and Urdu on this computer.</label>
 <div class="buttons"><button class="primary" id="train" disabled>Train voice</button><button id="openFolder">Open folder</button><button class="link" id="refresh">Refresh</button></div>
 <p id="report" role="status" aria-live="polite"></p>
@@ -76,7 +76,7 @@ summary{cursor:pointer;font-weight:600;padding:4px 0}details[open] summary{margi
 <section class="card">
 <nav aria-label="Progress"><b class="current">1 &nbsp; Record</b><i></i><b>2 &nbsp; Listen</b><i></i><b>3 &nbsp; Use voice</b></nav>
 <section id="recordView">
-<div class="row"><small>Read aloud · 6–18 seconds</small><button id="next" class="link">New script</button></div>
+<div class="row"><small>Read aloud · 3–18 seconds</small><button id="next" class="link">New script</button></div>
 <blockquote id="script" dir="auto"></blockquote>
 <div id="wave"><div id="meter" aria-hidden="true"></div><time id="clock">0:00</time></div>
 <label><input type="checkbox" id="consent">I’m the speaker. I agree to record my voice for English and Urdu and let Wajeeha create and use a synthetic version of it on this computer.</label>
@@ -236,7 +236,7 @@ async function review(blob){
     if(blob.size>10000000)throw Error('Choose an audio file smaller than 10 MB.');
     const decoder=new OfflineAudioContext(1,1,24000);
     const decoded=await decoder.decodeAudioData(await blob.arrayBuffer());
-    if(decoded.duration>20.01)throw Error('Choose a clip between 6 and 20 seconds.');
+    if(decoded.duration>20.01)throw Error('Choose a clip between 3 and 20 seconds.');
     const samples=decoded.getChannelData(0);
     const pcm=Int16Array.from(samples,x=>Math.round(Math.min(1,Math.max(-1,x))*32767));
     msg('Creating your preview on this computer…');

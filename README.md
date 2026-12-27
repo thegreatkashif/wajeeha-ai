@@ -30,8 +30,26 @@ These preferences do not retrain model weights. The shared browser chat
 has no access to them. Local launchers preload Ollama in the background.
 Set `WAJEEHA_PRELOAD=0` to disable this.
 
+### Learning during conversation
+
+Native chat and voice train small local classifiers for preferred language,
+reply length and delivery. Each completed streamed conversation turn updates
+weights for words in the question. A follow-up such as “Too long”, “In Urdu”,
+“مزید بتاؤ” or “Say it gently” teaches Wajeeha how to handle similar questions.
+Try asking “What is gravity?”, following up with “Too long”, and asking
+“Explain gravity” after a restart. Saved preferences override predictions.
+Explicit delivery requests and cues in the reply take priority over a learned
+tone. Romantic and Sexy stay outside the learned tone choices.
+
+Type `/learning` to check training counts, `/learning off` to suspend training
+and predictions, `/learning on` to resume, or `/learning reset` to clear
+learned weights. Reset leaves explicitly saved facts and voice profiles in place.
+The model learns response preferences. Qwen and OmniVoice weights stay fixed.
+Tool operations and shared browser chat are excluded.
+
 ## Architecture
-a laptop does the thinking, a small home server does the always-on chores.
+
+A laptop does the thinking, a small home server does the always-on chores.
 
 ```mermaid
 flowchart LR
@@ -59,9 +77,11 @@ laptop).
 
 1. Open **Wajeeha Voice Studio** from KDE or run `bin/wajeeha-studio`.
    Click **Open folder**. The app creates **Desktop → Wajeeha Voice Samples**
-   with a recording guide. Put 6–20 second clips of one consenting speaker
+   with a recording guide. Put 3–20 second clips of one consenting speaker
    in Natural, Happy, Excited, Caring, Calm, Playful or Serious. Start with
-   one Natural clip. For better pronunciation, include both English and Urdu.
+   one Natural clip. For faster speech include a complete 3–4 second take
+   in each language for each emotion you want. Keep longer takes too. Listen
+   to each preview and remove short takes that sound less like the speaker.
 2. Confirm the speaker's permission for both languages. Click **Train voice**.
    Wajeeha checks and transcribes each clip locally, encodes the examples,
    and activates a new profile. Use **Refresh** if the clip count is stale.

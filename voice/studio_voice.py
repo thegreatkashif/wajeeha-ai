@@ -80,8 +80,8 @@ def change(action, key=0, name="", pcm=None, examples=()):
 def prepare(pcm):
     import numpy as np
 
-    if len(pcm) % 2 or not RATE * 2 * 6 <= len(pcm) <= RATE * 2 * 20:
-        raise ValueError("Record 6 to 20 seconds of speech.")
+    if len(pcm) % 2 or not RATE * 2 * 3 <= len(pcm) <= RATE * 2 * 20:
+        raise ValueError("Record 3 to 20 seconds of speech.")
     samples = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
     if np.mean(np.abs(samples) > 0.995) > 0.002:
         raise ValueError("Too loud. Move back a little and try again.")
@@ -89,7 +89,7 @@ def prepare(pcm):
     frames = samples[: len(samples) // 480 * 480].reshape(-1, 480)
     levels = np.sqrt(np.mean(frames**2, axis=1))
     voiced = np.flatnonzero(levels > max(0.009, np.percentile(levels, 95) * 0.15))
-    if len(voiced) < 180:
+    if len(voiced) < min(180, int(0.65 * len(frames))):
         raise ValueError("Too little clear speech. Move closer and read the full prompt.")
     if np.percentile(levels, 10) > np.percentile(levels, 90) * 0.58:
         raise ValueError("Constant noise detected. Try a quieter room.")
@@ -162,6 +162,11 @@ def profile_audio(row, text):
     if hit is not None:
         return hit
     with _lock:
+        from voice.interrupt import current
+
+        stop = current.get()
+        if stop and stop.is_set():
+            raise InterruptedError("Speech cancelled")
         hit = speech_cache.lookup(row, text)
         if hit is not None:
             return hit

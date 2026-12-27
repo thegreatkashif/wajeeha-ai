@@ -72,14 +72,17 @@ def action(goal):
     return None
 
 
-def guidance(store):
+def guidance(store, inferred=None, feedback=None):
     # Only app-defined sentences may enter the prompt. Never interpolate arbitrary facts.
     instructions = []
     has_language = False
     for key, options in CHOICES.items():
         fact = store.get("user", key)
-        if fact and fact.value in options:
-            instructions.append(options[fact.value])
+        selected = fact.value if fact else (inferred or {}).get(key)
+        if feedback in options:
+            selected = feedback
+        if selected in options:
+            instructions.append(options[selected])
             has_language |= key == "language"
     if instructions and not has_language:
         instructions.append("Match the language of the request.")

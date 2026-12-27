@@ -72,3 +72,12 @@ memory, disables flash attention and FP16 on this path, and retains the same
 reference, seed, 8 English steps and 12 Urdu or mixed steps. The worker exits
 when its parent closes the input pipe. Background preparation can compete
 for compute during the first few minutes after training.
+
+In a separate uncached test with a synthetic voice on this host, a 7.63 s
+reference took 6.16 s in English and 9.51 s in Urdu. Using a complete 3.28 s
+take from the same speaker reduced generation to 2.98 s and 4.50 s. The same
+texts were used in both trials. Whisper transcribed both variants correctly.
+These are single warm synthesis trials, excluding speech recognition, Qwen
+response time and playback. They do not measure voice similarity or emotion.
+The selector prefers short recordings for interactive lines only after matching
+delivery and language. It never cuts a longer recording to meet a time target.

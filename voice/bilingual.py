@@ -39,6 +39,7 @@ def language(text):
     return "mixed" if re.search("[a-zA-Z]", text) else "ur"
 
 
+suggested_style: ContextVar[str | None] = ContextVar("suggested_style", default=None)
 turn_style: ContextVar[str | None] = ContextVar("turn_style", default=None)
 
 
@@ -99,6 +100,8 @@ def emotion(text):
 
 def choose(examples, text):
     style, lang = turn_style.get() or emotion(text), language(text)
+    if style == "Natural" and not turn_style.get() and suggested_style.get():
+        style = suggested_style.get()
     # A missing style falls back to everyday recordings when available.
     everyday = [ex for ex in examples if ex.emotion not in ("Romantic", "Sexy")]
     if everyday and not any(ex.emotion == style for ex in examples):
@@ -114,6 +117,9 @@ def choose(examples, text):
             ex.emotion == "Natural",
             language(ex.transcript) == lang,
             language(ex.transcript) == "mixed",
+            # Prefer a complete short take for interactive lines. One RVQ frame
+            # is 11 bytes (8 codebooks x 11 bits), at 25 frames per second.
+            len(words) <= 18 and len(ex.codes) <= 4 * 25 * 11,
             similarity,
             -len(ex.codes),
         )

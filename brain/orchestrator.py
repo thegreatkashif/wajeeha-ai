@@ -13,6 +13,7 @@ from brain import preferences
 from brain.registry import Registry, Tier
 from brain.quick import conversational, quick_answer, greeting_answer
 from memory.long_term import LongTermMemory
+from memory.learning import Learner, correction, LABELS
 from memory.semantic import DisabledSemanticMemory, SemanticMemory
 from memory.short_term import ShortTermMemory
 
@@ -56,10 +57,17 @@ class Orchestrator:
         self._planner = Planner(llm_router, max_plan_steps=max_plan_steps)
         self._short_term = short_term
         self._long_term = long_term
+        self._learner: Learner | None = None
         self._semantic = semantic
         self.registry = Registry(agents)
         self._agents = self.registry.agents
         self._max_retries = max_retries_per_step
+
+    def learning(self) -> Learner:
+        # Initialized only for native owner chat. Web and automation routes do not train.
+        if self._learner is None:
+            self._learner = Learner(self._long_term._conn)
+        return self._learner
 
     async def undo_last(self):
         result = await self._undo.pop()
@@ -76,7 +84,20 @@ class Orchestrator:
             return ""
         return "\n".join(f"- {h.text} (score={h.score:.2f})" for h in hits)
 
-    async def handle_goal(self, goal: str, *, on_token: Callable[[str], None] | None = None) -> str:
+    async def handle_goal(
+        self, goal: str, *, on_token: Callable[[str], None] | None = None,
+        native_chat: bool = False,
+    ) -> str:
+        learner = self.learning() if native_chat and on_token and "memory" in self._agents else None
+        feedback = correction(goal)
+        if learner and feedback in LABELS["delivery"] and learner.previous and len(self._short_term):
+            # Reuse only the preceding conversational reply, never a tool output.
+            previous = self._short_term.as_llm_messages(limit=1)[0]
+            if previous["role"] == "assistant" and not previous["content"].startswith("["):
+                learner.observe(goal)
+                return previous["content"]
+        if learner and not feedback:
+            learner.previous = None
         answer = quick_answer(goal, set(self._agents))
         if on_token and not answer:
             answer = greeting_answer(goal)
@@ -92,11 +113,15 @@ class Orchestrator:
             "tell me more", "go on", "explain more", "why", "give me an example",
             "make it shorter", "in urdu", "in english", "مزید بتاؤ", "کیوں", "مثال دو",
         }
-        if not direct and on_token and (conversational(goal) or (followup and history)):
+        if not direct and on_token and (conversational(goal) or ((feedback or followup) and history)):
             provider = self._llm.get()
             if hasattr(provider, "stream_reply"):
                 parts = []
-                style = preferences.guidance(self._long_term) if "memory" in self._agents else ""
+                inferred = learner.predict(goal) if learner and not feedback else {}
+                style = (
+                    preferences.guidance(self._long_term, inferred, feedback)
+                    if "memory" in self._agents else ""
+                )
                 stream = provider.stream_reply(goal, history, preferences=style) if style else provider.stream_reply(goal, history)
                 async for token in stream:
                     parts.append(token)
@@ -104,6 +129,8 @@ class Orchestrator:
                 answer = "".join(parts).strip()
                 if not answer:
                     raise ValueError("Empty model reply")
+                if learner and (feedback or not followup):
+                    learner.observe(goal)
                 self._short_term.add_user(goal)
                 self._short_term.add_assistant(answer)
                 return answer

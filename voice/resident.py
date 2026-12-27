@@ -31,8 +31,42 @@ def close():
 atexit.register(close)
 
 
-def render(text, example, lang):
+def _start(path):
     global _worker, _key
+    files = (path, b.ROOT / b.MODEL, b.ROOT / b.CODEC)
+    key = [(f, f.stat().st_mtime_ns) for f in files]
+    if not _worker or _worker.poll() is not None or key != _key:
+        close()
+        _worker = subprocess.Popen(
+            [*files, "Vulkan0" if b.accelerated() else "CPU"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            env={**os.environ, "GGML_VK_DISABLE_F16": "1"},
+        )
+        _key = key
+
+
+def preload():
+    """Spawn during microphone initialization. The native process loads before reading stdin."""
+    path = binary()
+    if path.is_file():
+        with _lock, suppress(OSError):
+            _start(path)
+
+
+def _watch(worker, stop, done):
+    # Do not leave a cancelled answer occupying the GPU for another 10 seconds.
+    while not done.wait(0.05):
+        if stop.is_set():
+            worker.kill()
+            return
+
+
+def render(text, example, lang):
+    from voice.interrupt import current
+
+    stop = current.get()
     path = binary()
     if not path.is_file():
         return None
@@ -42,18 +76,14 @@ def render(text, example, lang):
     )
     with _lock:
         try:
-            files = (path, b.ROOT / b.MODEL, b.ROOT / b.CODEC)
-            key = [(f, f.stat().st_mtime_ns) for f in files]
-            if not _worker or _worker.poll() is not None or key != _key:
-                close()
-                _worker = subprocess.Popen(
-                    [*files, "Vulkan0" if b.accelerated() else "CPU"],
-                    stdin=subprocess.PIPE,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.DEVNULL,
-                    env={**os.environ, "GGML_VK_DISABLE_F16": "1"},
-                )
-                _key = key
+            if stop and stop.is_set():
+                raise InterruptedError("Speech cancelled")
+            _start(path)
+            done = threading.Event()
+            watcher = None
+            if stop:
+                watcher = threading.Thread(target=_watch, args=(_worker, stop, done), daemon=True)
+                watcher.start()
             timer = threading.Timer(240, _worker.kill)
             timer.daemon = True
             timer.start()
@@ -68,7 +98,12 @@ def render(text, example, lang):
                     raise ValueError("Invalid WAV payload")
                 return data
             finally:
+                done.set()
+                if watcher:
+                    watcher.join()
                 timer.cancel()
         except (OSError, ValueError, struct.error):
             close()
+            if stop and stop.is_set():
+                raise InterruptedError("Speech cancelled")
             return None

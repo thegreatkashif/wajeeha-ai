@@ -106,3 +106,14 @@ synthesis files use a private directory under /dev/shm where available.
 Studio stores generated audio for a fixed list of common phrases alongside
 the profile. Deleting the profile deletes those clips. The speech cache keeps
 other generated replies in process memory only, up to 64 entries or 16 MiB.
+
+### Conversation learning
+
+Native owner chat enables online learning by default. It trains softmax
+classifiers using hashed topic features, language and feedback cues. The local
+SQLite database stores numeric weights, labels and counters. The learner does
+not save full questions, answers or audio. Hashed features can reveal likely
+words, so protect the database and its backups. The classifier has no tools
+and can only select predefined delivery and reply preferences. Type
+`/learning off` to disable training and inference. Use `/learning reset` to
+remove the active learned parameters. This does not erase earlier backups.
