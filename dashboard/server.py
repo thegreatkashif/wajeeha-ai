@@ -82,7 +82,12 @@ def application(token: str, build):
 
     async def action(request):
         assert brain
-        data = await request.json()
+        try:
+            data = await request.json()
+        except (ValueError, LookupError, RecursionError):
+            raise web.HTTPBadRequest() from None
+        if not isinstance(data, dict):
+            raise web.HTTPBadRequest()
         name = request.match_info["action"]
         if name == "stop":
             for task in list(active):
@@ -92,7 +97,10 @@ def application(token: str, build):
                     future.set_result(False)
             return web.json_response({"result": f"Stop requested for {stop_all()} voice sessions."})
         if name == "decision":
-            item = pending.get(data.get("id"))
+            key = data.get("id")
+            if not isinstance(key, str):
+                raise web.HTTPBadRequest()
+            item = pending.get(key)
             if not item or item[1].done():
                 raise web.HTTPConflict()
             item[1].set_result(data.get("allow") is True)
